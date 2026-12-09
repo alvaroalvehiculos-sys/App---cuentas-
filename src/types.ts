@@ -67,6 +67,10 @@ export interface Fijo {
   desde?: string
   hasta?: string
   sig?: boolean
+  /** se paga en varios pagos a lo largo del mes (cada semana, por ejemplo) */
+  multi?: boolean
+  /** importe de cada uno de esos pagos */
+  parte?: number
 }
 
 export interface IngresoPrevisto {

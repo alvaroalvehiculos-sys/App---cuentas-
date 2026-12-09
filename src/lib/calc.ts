@@ -63,9 +63,18 @@ function movDelFijo(item: Fijo, lista: Fijo[], gastos: Mov[]): Mov | null {
 export function estadoFijos(cfg: Config, movs: Mov[], k: string) {
   const lista = fijosDe(cfg, k)
   const gastos = delMes(movs, k).filter((m) => m.tipo === 'gasto')
-  const filas = lista.map((i) => ({ i, m: movDelFijo(i, lista, gastos) }))
+  const filas = lista.map((i) => {
+    if (i.multi) {
+      // Se paga a trozos: cuenta lo que se lleva pagado y falta el resto
+      const suyos = gastos.filter((x) => x.fijo === i.id)
+      const pagado = r2(suyos.reduce((a, x) => a + x.importe, 0))
+      return { i, m: null as Mov | null, pagado, n: suyos.length, hecho: pagado >= i.a - 0.005, falta: Math.max(0, r2(i.a - pagado)) }
+    }
+    const m = movDelFijo(i, lista, gastos)
+    return { i, m, pagado: m ? m.importe : 0, n: m ? 1 : 0, hecho: !!m, falta: m ? 0 : i.a }
+  })
   const total = filas.reduce((a, r) => a + r.i.a, 0)
-  return { filas, total, pagados: filas.filter((r) => r.m).length, pend: filas.reduce((a, r) => a + (r.m ? 0 : r.i.a), 0) }
+  return { filas, total, pagados: filas.filter((r) => r.hecho).length, pend: r2(filas.reduce((a, r) => a + r.falta, 0)) }
 }
 
 // ---------- Ingresos previstos ----------

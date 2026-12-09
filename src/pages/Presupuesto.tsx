@@ -23,19 +23,19 @@ export default function Presupuesto({ d, ui }: Props) {
 
   const pagarFijo = async (i: Fijo, importe: number, noSaldo: boolean) => {
     await guardarMov({ fecha, tipo: 'gasto', importe, categoria: i.cat, concepto: i.n, quien: quienUltimo(d), pago: 'conjunta', fijo: i.id, noSaldo }, cfg)
-    avisar(i.n + (noSaldo ? ' marcado como ya pagado' : ' pagado: ' + eur(importe)))
+    avisar(i.n + (noSaldo ? ' marcado como ya pagado' : (i.multi ? ': pago de ' : ' pagado: ') + eur(importe)))
   }
-  const hojaPagarFijo = (i: Fijo) =>
+  const hojaPagarFijo = (i: Fijo, falta = i.a) =>
     ui.hoja(
       <HojaForm
         titulo={i.n}
-        intro={`${i.sub || i.cat}. Gasto fijo de ${eur(i.a)} al mes.`}
+        intro={i.multi ? `${i.sub || i.cat}. Unos ${eur(i.a)} al mes, en varios pagos${i.parte ? ' de ' + eur(i.parte) : ''}. Este mes faltan ${eur(falta)}.` : `${i.sub || i.cat}. Gasto fijo de ${eur(i.a)} al mes.`}
         campos={[
-          { k: 'a', etiqueta: 'Importe de este mes (€)', tipo: 'importe' },
-          { k: 'siempre', etiqueta: 'Usar este importe todos los meses', tipo: 'check' },
+          { k: 'a', etiqueta: i.multi ? 'Importe de este pago (€)' : 'Importe de este mes (€)', tipo: 'importe' },
+          ...(i.multi ? [] : [{ k: 'siempre', etiqueta: 'Usar este importe todos los meses', tipo: 'check' as const }]),
           { k: 'ya', etiqueta: 'Ya estaba pagado antes de empezar (no cambia el saldo)', tipo: 'check' },
         ]}
-        inicial={{ a: aTexto(i.a), siempre: false, ya: false }}
+        inicial={{ a: aTexto(i.multi ? i.parte || falta || i.a : i.a), siempre: false, ya: false }}
         textoGuardar="Apuntar pago"
         onGuardar={async (v) => {
           const a = parseImporte(v.a)
@@ -59,14 +59,18 @@ export default function Presupuesto({ d, ui }: Props) {
           { k: 'sub', etiqueta: 'Nota (opcional)', tipo: 'texto' },
           { k: 'desde', etiqueta: 'Primer mes (vacío = ya se paga)', tipo: 'mes' },
           { k: 'hasta', etiqueta: 'Último mes (vacío = sin fin)', tipo: 'mes' },
+          { k: 'multi', etiqueta: 'Se paga en varios pagos durante el mes (cada semana, por ejemplo)', tipo: 'check' },
+          { k: 'parte', etiqueta: 'Si es así, importe de cada pago (€)', tipo: 'importe' },
           ...(cfg.diaCierre ? [{ k: 'sig', etiqueta: `Si se cobra del día ${cfg.diaCierre} en adelante, cuenta para el mes siguiente`, tipo: 'check' as const }] : []),
         ]}
-        inicial={{ n: i?.n ?? '', a: aTexto(i?.a), cat: i?.cat ?? catsFijas[0]?.n ?? '', sub: i?.sub ?? '', desde: i?.desde ?? '', hasta: i?.hasta ?? '', sig: !!i?.sig }}
+        inicial={{ n: i?.n ?? '', a: aTexto(i?.a), cat: i?.cat ?? catsFijas[0]?.n ?? '', sub: i?.sub ?? '', desde: i?.desde ?? '', hasta: i?.hasta ?? '', sig: !!i?.sig, multi: !!i?.multi, parte: aTexto(i?.parte) }}
         onGuardar={async (v) => {
           const a = parseImporte(v.a), n = String(v.n).trim()
           if (!n) return 'Ponle un nombre.'
           if (!(a > 0)) return 'Escribe el importe en euros.'
-          const f: Fijo = { id: i?.id ?? nuevoId(), n, a, cat: String(v.cat), sub: String(v.sub).trim() || undefined, desde: String(v.desde) || undefined, hasta: String(v.hasta) || undefined, sig: !!v.sig || undefined }
+          const parte = parseImporte(v.parte)
+          if (v.multi && String(v.parte).trim() && !(parte > 0)) return 'El importe de cada pago tiene que ser una cantidad en euros.'
+          const f: Fijo = { id: i?.id ?? nuevoId(), n, a, cat: String(v.cat), sub: String(v.sub).trim() || undefined, desde: String(v.desde) || undefined, hasta: String(v.hasta) || undefined, sig: !!v.sig || undefined, multi: !!v.multi || undefined, parte: v.multi && parte > 0 ? parte : undefined }
           await cambiarConfig((c) => ({ fijos: i ? c.fijos.map((x) => (x.id === i.id ? f : x)) : [...c.fijos, f] }))
           avisar('Gasto fijo guardado')
         }}
@@ -150,8 +154,8 @@ export default function Presupuesto({ d, ui }: Props) {
       />,
     )
   const [verPagados, setVerPagados] = useState(false)
-  const pendientes = fx.filas.filter((r) => !r.m).sort((a, b) => b.i.a - a.i.a)
-  const pagados = fx.filas.filter((r) => r.m).sort((a, b) => b.i.a - a.i.a)
+  const pendientes = fx.filas.filter((r) => !r.hecho).sort((a, b) => b.i.a - a.i.a)
+  const pagados = fx.filas.filter((r) => r.hecho).sort((a, b) => b.i.a - a.i.a)
   const sinPresu = cfg.categorias.filter((c) => c.tipo === 'gasto' && !c.fx && !c.rol && !pres.some((x) => x.c.n === c.n))
 
   return (
@@ -198,21 +202,27 @@ export default function Presupuesto({ d, ui }: Props) {
         {!fx.filas.length && <Vacio>Apuntad aquí lo que se paga todos los meses (alquiler, luz, seguros…).</Vacio>}
         {pagados.length > 0 && pendientes.length > 0 && (
           <button className="mt-1 flex w-full items-center justify-between rounded-xl bg-fondo px-3 py-2.5 text-[13px] font-bold text-tinta2" onClick={() => setVerPagados(!verPagados)} aria-expanded={verPagados}>
-            <span>Ya pagados: {pagados.length} · {eurR(pagados.reduce((a, r) => a + (r.m?.importe ?? 0), 0))}</span>
+            <span>Ya pagados: {pagados.length} · {eurR(pagados.reduce((a, r) => a + r.pagado, 0))}</span>
             <ChevronDown size={18} className={verPagados ? 'rotate-180' : ''} />
           </button>
         )}
         {[...pendientes, ...(verPagados || !pendientes.length ? pagados : [])].map((r) => (
-          <div key={r.i.id} className="flex cursor-pointer items-center gap-2.5 border-linea py-2 [&+&]:border-t" onClick={() => (r.m ? ui.mov(r.m) : hojaPagarFijo(r.i))}>
+          <div key={r.i.id} className="flex cursor-pointer items-center gap-2.5 border-linea py-2 [&+&]:border-t" onClick={() => (r.m ? ui.mov(r.m) : hojaPagarFijo(r.i, r.falta))}>
             <IconoCat cfg={cfg} cat={r.i.cat} t={36} />
             <div className="min-w-0 flex-1">
-              <div className={`truncate text-[15px] font-semibold ${r.m ? 'text-apagado' : ''}`}>{r.i.n}</div>
-              <div className="truncate text-xs text-apagado">{r.m ? (r.m.noSaldo ? 'Ya estaba pagado' : 'Pagado el ' + fechaCorta(r.m.fechaReal ?? r.m.fecha)) + (Math.abs(r.m.importe - r.i.a) > 0.009 ? ' · ' + eur(r.m.importe) : '') : r.i.sub || r.i.cat}</div>
+              <div className={`truncate text-[15px] font-semibold ${r.hecho ? 'text-apagado' : ''}`}>{r.i.n}</div>
+              <div className="truncate text-xs text-apagado">
+                {r.i.multi
+                  ? r.n ? `Pagado ${eur(r.pagado)} de ${eur(r.i.a)} · ${r.n} ${r.n === 1 ? 'pago' : 'pagos'}` : `En varios pagos${r.i.parte ? ' de ' + eur(r.i.parte) : ''}`
+                  : r.m ? (r.m.noSaldo ? 'Ya estaba pagado' : 'Pagado el ' + fechaCorta(r.m.fechaReal ?? r.m.fecha)) + (Math.abs(r.m.importe - r.i.a) > 0.009 ? ' · ' + eur(r.m.importe) : '') : r.i.sub || r.i.cat}
+              </div>
             </div>
-            <div className={`num flex-none whitespace-nowrap text-[15px] font-bold ${r.m ? 'text-apagado' : ''}`}>{eur(r.i.a)}</div>
-            {r.m
+            <div className={`num flex-none whitespace-nowrap text-right text-[15px] font-bold ${r.hecho ? 'text-apagado' : ''}`}>{r.i.multi && !r.hecho && r.n ? <>{eur(r.falta)}<div className="text-[10px] font-semibold text-apagado">faltan</div></> : eur(r.i.a)}</div>
+            {r.hecho
               ? <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-sube text-white" aria-label="Pagado"><Check size={20} strokeWidth={3} /></span>
-              : <button className="grid h-10 w-10 flex-none place-items-center rounded-full border-2 border-[#c4d0d4] bg-white text-[#c4d0d4] active:bg-sube active:text-white" aria-label={'Marcar pagado: ' + r.i.n} onClick={(e) => { e.stopPropagation(); void pagarFijo(r.i, r.i.a, false) }}><Check size={20} strokeWidth={3} /></button>}
+              : r.i.multi
+                ? <button className="grid h-10 w-10 flex-none place-items-center rounded-full border-2 border-[#c4d0d4] bg-white text-tinta2 active:bg-sube active:text-white" aria-label={'Apuntar un pago: ' + r.i.n} onClick={(e) => { e.stopPropagation(); void pagarFijo(r.i, Math.min(r.i.parte || r.falta, r.i.parte ? r.i.parte : r.falta), false) }}><Plus size={20} strokeWidth={3} /></button>
+                : <button className="grid h-10 w-10 flex-none place-items-center rounded-full border-2 border-[#c4d0d4] bg-white text-[#c4d0d4] active:bg-sube active:text-white" aria-label={'Marcar pagado: ' + r.i.n} onClick={(e) => { e.stopPropagation(); void pagarFijo(r.i, r.i.a, false) }}><Check size={20} strokeWidth={3} /></button>}
           </div>
         ))}
         <button className="btn-gris mt-2 !min-h-11" onClick={() => hojaFijo()}><Plus size={18} />Añadir gasto fijo</button>

@@ -97,6 +97,23 @@ describe('deudas', () => {
   })
 })
 
+describe('fijos en varios pagos', () => {
+  it('lo que se paga cada semana cuenta lo pagado y deja pendiente solo el resto', () => {
+    const c = cfg()
+    c.fijos.push({ id: 'limp', n: 'Limpieza', a: 150, cat: 'Alquiler', multi: true, parte: 37.5 })
+    const antes = estadoFijos(c, [], '2030-03')
+    const pago = () => mov({ importe: 37.5, categoria: 'Alquiler', fijo: 'limp' })
+    const dos = estadoFijos(c, [pago(), pago()], '2030-03')
+    expect(dos.pend).toBe(antes.pend - 75)
+    expect(dos.pagados).toBe(antes.pagados)
+    expect(dos.filas.find((r) => r.i.id === 'limp')).toMatchObject({ pagado: 75, n: 2, hecho: false, falta: 75 })
+    // un mes de cinco semanas: se pasa del importe, pero no deja nada pendiente en negativo
+    const cinco = estadoFijos(c, [pago(), pago(), pago(), pago(), pago()], '2030-03')
+    expect(cinco.filas.find((r) => r.i.id === 'limp')).toMatchObject({ hecho: true, falta: 0 })
+    expect(cinco.pend).toBe(antes.pend - 150)
+  })
+})
+
 describe('para gastar', () => {
   it('con meta: saldo menos fijos pendientes, nóminas, extras por apartar y la meta', () => {
     // La nómina entra el día 20 y el cierre es el 20: es para el mes que viene
