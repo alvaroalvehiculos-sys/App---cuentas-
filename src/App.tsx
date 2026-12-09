@@ -34,7 +34,6 @@ export default function App() {
   const [mesVista, setMesVista] = useState(() => mesDe(hoyISO()))
   const [hoja, setHoja] = useState<ReactNode | null>(null)
   const [q, setQ] = useState('')
-  const cuerpo = useRef<HTMLElement>(null)
   const [cerrada, setCerrada] = useState(hayPin)
 
   // Con PIN: se vuelve a bloquear si la app pasa más de dos minutos en segundo plano
@@ -89,7 +88,7 @@ export default function App() {
     ir: (v) => {
       setVista(v)
       setHoja(null)
-      cuerpo.current?.scrollTo(0, 0)
+      window.scrollTo(0, 0)
     },
     hoja: setHoja,
     cerrar: () => setHoja(null),
@@ -100,9 +99,9 @@ export default function App() {
   }
   const p = { d, ui }
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="min-h-dvh bg-fondo">
       {vista === 'inicio' && <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[max(env(safe-area-inset-top),6px)] bg-tinta" />}
-      <main ref={cuerpo} className="flex-1 overflow-y-auto bg-fondo pb-[calc(env(safe-area-inset-bottom)+104px)] pt-[calc(env(safe-area-inset-top)+14px)]">
+      <main className="pb-[calc(env(safe-area-inset-bottom)+104px)] pt-[calc(env(safe-area-inset-top)+14px)]">
         <div className="mx-auto max-w-[560px] px-[18px]">
           {vista === 'inicio' && <Inicio {...p} />}
           {vista === 'movimientos' && <Movimientos {...p} q={q} setQ={setQ} />}
@@ -113,7 +112,7 @@ export default function App() {
           {vista === 'ajustes' && <Ajustes {...p} />}
         </div>
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-linea bg-white/95 px-2.5 pb-[max(6px,calc(env(safe-area-inset-bottom)-14px))] pt-1.5 backdrop-blur" aria-label="Secciones">
+      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-linea bg-white/95 px-2.5 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur" aria-label="Secciones">
         <div className="mx-auto grid max-w-[560px] grid-cols-5">
           {BARRA.map((b) => {
             const on = b.id === vista || (b.id === 'inicio' && (vista === 'deudas' || vista === 'ajustes'))
