@@ -101,6 +101,7 @@ export default function App() {
   const p = { d, ui }
   return (
     <div className="flex h-dvh flex-col">
+      {vista === 'inicio' && <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[max(env(safe-area-inset-top),6px)] bg-tinta" />}
       <main ref={cuerpo} className="flex-1 overflow-y-auto bg-fondo pb-[calc(env(safe-area-inset-bottom)+104px)] pt-[calc(env(safe-area-inset-top)+14px)]">
         <div className="mx-auto max-w-[560px] px-[18px]">
           {vista === 'inicio' && <Inicio {...p} />}
