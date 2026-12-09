@@ -20,7 +20,7 @@ html {
   color-scheme: light;
 }
 body {
-  @apply bg-fondo text-tinta antialiased;
+  @apply text-tinta antialiased;
   overscroll-behavior-y: none;
 }
 button {

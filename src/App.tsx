@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ChartPie, CreditCard, Flag, House, List, Plus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import HojaMov from './components/HojaMov'
 import { Avisos } from './components/ui'
 import type { Ui, Vista } from './ctx'
@@ -68,8 +68,8 @@ export default function App() {
 
   // La franja de la hora y la batería toma el color del fondo: oscuro en Inicio (cabecera oscura) y con el PIN
   const oscuro = cerrada || vista === 'inicio'
-  useEffect(() => {
-    const color = oscuro && cfg ? '#0d2b36' : '#eef3f4'
+  useLayoutEffect(() => {
+    const color = oscuro && cfg !== false ? '#0d2b36' : '#eef3f4'
     document.documentElement.style.backgroundColor = color
     document.body.style.backgroundColor = color
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', color)
