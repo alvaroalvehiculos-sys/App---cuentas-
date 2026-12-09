@@ -113,7 +113,7 @@ export default function App() {
           {vista === 'ajustes' && <Ajustes {...p} />}
         </div>
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-linea bg-white/95 px-2.5 pb-[calc(env(safe-area-inset-bottom)+6px)] pt-1.5 backdrop-blur" aria-label="Secciones">
+      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-linea bg-white/95 px-2.5 pb-[max(6px,calc(env(safe-area-inset-bottom)-14px))] pt-1.5 backdrop-blur" aria-label="Secciones">
         <div className="mx-auto grid max-w-[560px] grid-cols-5">
           {BARRA.map((b) => {
             const on = b.id === vista || (b.id === 'inicio' && (vista === 'deudas' || vista === 'ajustes'))
