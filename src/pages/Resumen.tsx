@@ -5,10 +5,10 @@ import type { Props } from '../ctx'
 import { delMes, pasoBonito, suma } from '../lib/calc'
 import { catDe, nombrePago } from '../lib/config'
 import { eurR, mesCorto, mesLargo, moverMes } from '../lib/fmt'
-import { aCSV } from '../lib/pegar'
+import { aExcel } from '../lib/excel'
 
-export function descargar(nombre: string, texto: string, tipo: string) {
-  const url = URL.createObjectURL(new Blob([texto], { type: tipo }))
+export function descargar(nombre: string, texto: string | Uint8Array, tipo: string) {
+  const url = URL.createObjectURL(new Blob([texto as BlobPart], { type: tipo }))
   const a = document.createElement('a')
   a.href = url
   a.download = nombre
@@ -118,8 +118,8 @@ export default function Resumen({ d, ui }: Props) {
         )}
         <div className="mt-2 flex gap-3.5 text-xs text-tinta2"><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[3px] bg-sube" />Ingresos</span><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[3px] bg-baja" />Gastos</span></div>
       </div>
-      <button className="btn-oscuro" onClick={() => { if (!movs.length) return avisar('Aún no hay movimientos'); descargar(`Cuentas ${ui.hoy}.csv`, aCSV(movs, (p) => nombrePago(cfg, p)), 'text/csv;charset=utf-8') }}><Download size={20} />Descargar para Excel</button>
-      <p className="nota px-1">Baja todos los movimientos en un archivo que se abre con Excel o Numbers.</p>
+      <button className="btn-oscuro" onClick={() => { if (!movs.length) return avisar('Aún no hay movimientos'); descargar(`Cuentas ${ui.hoy}.xlsx`, aExcel(movs, (p) => nombrePago(cfg, p)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') }}><Download size={20} />Descargar para Excel</button>
+      <p className="nota px-1">Baja todos los movimientos en una hoja de Excel (también se abre con Numbers): los ingresos en verde y los gastos en rojo claro.</p>
     </div>
   )
 }
