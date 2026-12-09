@@ -21,27 +21,35 @@ export default function Presupuesto({ d, ui }: Props) {
   const catsFijas = cfg.categorias.filter((c) => c.tipo === 'gasto' && c.fx)
   const catsIng = cfg.categorias.filter((c) => c.tipo === 'ingreso')
 
-  const pagarFijo = async (i: Fijo, importe: number, noSaldo: boolean) => {
-    await guardarMov({ fecha, tipo: 'gasto', importe, categoria: i.cat, concepto: i.n, quien: quienUltimo(d), pago: 'conjunta', fijo: i.id, noSaldo }, cfg)
+  const pagarFijo = async (i: Fijo, importe: number, noSaldo: boolean, detalle = '') => {
+    await guardarMov({ fecha, tipo: 'gasto', importe, categoria: i.cat, concepto: detalle ? `${i.n} · ${detalle}` : i.n, quien: quienUltimo(d), pago: 'conjunta', fijo: i.id, noSaldo }, cfg)
     avisar(i.n + (noSaldo ? ' marcado como ya pagado' : (i.multi ? ': pago de ' : ' pagado: ') + eur(importe)))
   }
   const hojaPagarFijo = (i: Fijo, falta = i.a) =>
     ui.hoja(
       <HojaForm
         titulo={i.n}
-        intro={i.multi ? `${i.sub || i.cat}. Unos ${eur(i.a)} al mes, en varios pagos${i.parte ? ' de ' + eur(i.parte) : ''}. Este mes faltan ${eur(falta)}.` : `${i.sub || i.cat}. Gasto fijo de ${eur(i.a)} al mes.`}
+        intro={i.multi
+          ? <>{i.sub || i.cat}. Unos {eur(i.a)} al mes, en varios pagos{i.parte ? ' de ' + eur(i.parte) : ''}.{' '}
+              {(() => {
+                const ya = delMes(movs, k).filter((m) => m.tipo === 'gasto' && m.fijo === i.id)
+                return ya.length ? <>Ya apuntado en {mesNombre(k)}: <b className="text-tinta">{ya.map((m) => `${m.concepto.includes(' · ') ? m.concepto.split(' · ').slice(1).join(' · ') : fechaCorta(m.fechaReal ?? m.fecha)} ${eur(m.importe)}`).join(', ')}</b>. </> : null
+              })()}
+              {falta > 0 ? `Quedan ${eur(falta)} de lo previsto.` : `Ya se ha llegado a lo previsto; lo que apuntes de más también cuenta.`}</>
+          : `${i.sub || i.cat}. Gasto fijo de ${eur(i.a)} al mes.`}
         campos={[
+          ...(i.multi ? [{ k: 'q', etiqueta: 'De qué es este pago (opcional): luz, agua…', tipo: 'texto' as const }] : []),
           { k: 'a', etiqueta: i.multi ? 'Importe de este pago (€)' : 'Importe de este mes (€)', tipo: 'importe' },
           ...(i.multi ? [] : [{ k: 'siempre', etiqueta: 'Usar este importe todos los meses', tipo: 'check' as const }]),
           { k: 'ya', etiqueta: 'Ya estaba pagado antes de empezar (no cambia el saldo)', tipo: 'check' },
         ]}
-        inicial={{ a: aTexto(i.multi ? i.parte || falta || i.a : i.a), siempre: false, ya: false }}
+        inicial={{ a: i.multi ? aTexto(i.parte) : aTexto(i.a), siempre: false, ya: false, q: '' }}
         textoGuardar="Apuntar pago"
         onGuardar={async (v) => {
           const a = parseImporte(v.a)
           if (!(a > 0)) return 'Escribe el importe en euros.'
           if (v.siempre && a !== i.a) await cambiarConfig((c) => ({ fijos: c.fijos.map((f) => (f.id === i.id ? { ...f, a } : f)) }))
-          await pagarFijo(i, a, !!v.ya)
+          await pagarFijo(i, a, !!v.ya, String(v.q ?? '').trim().slice(0, 40))
         }}
         secundario={{ texto: 'Cambiar o quitar este fijo', accion: () => hojaFijo(i) }}
         onCerrar={ui.cerrar}
@@ -60,7 +68,7 @@ export default function Presupuesto({ d, ui }: Props) {
           { k: 'desde', etiqueta: 'Primer mes (vacío = ya se paga)', tipo: 'mes' },
           { k: 'hasta', etiqueta: 'Último mes (vacío = sin fin)', tipo: 'mes' },
           { k: 'multi', etiqueta: 'Se paga en varios pagos durante el mes (cada semana, por ejemplo)', tipo: 'check' },
-          { k: 'parte', etiqueta: 'Si es así, importe de cada pago (€)', tipo: 'importe' },
+          { k: 'parte', etiqueta: 'Si es así y siempre es igual, importe de cada pago (€)', tipo: 'importe', ayuda: 'Déjalo vacío si cada pago es distinto (luz, agua, internet…): lo escribirás al apuntarlo.' },
           ...(cfg.diaCierre ? [{ k: 'sig', etiqueta: `Si se cobra del día ${cfg.diaCierre} en adelante, cuenta para el mes siguiente`, tipo: 'check' as const }] : []),
         ]}
         inicial={{ n: i?.n ?? '', a: aTexto(i?.a), cat: i?.cat ?? catsFijas[0]?.n ?? '', sub: i?.sub ?? '', desde: i?.desde ?? '', hasta: i?.hasta ?? '', sig: !!i?.sig, multi: !!i?.multi, parte: aTexto(i?.parte) }}
@@ -221,7 +229,7 @@ export default function Presupuesto({ d, ui }: Props) {
             {r.hecho
               ? <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-sube text-white" aria-label="Pagado"><Check size={20} strokeWidth={3} /></span>
               : r.i.multi
-                ? <button className="grid h-10 w-10 flex-none place-items-center rounded-full border-2 border-[#c4d0d4] bg-white text-tinta2 active:bg-sube active:text-white" aria-label={'Apuntar un pago: ' + r.i.n} onClick={(e) => { e.stopPropagation(); void pagarFijo(r.i, Math.min(r.i.parte || r.falta, r.i.parte ? r.i.parte : r.falta), false) }}><Plus size={20} strokeWidth={3} /></button>
+                ? <button className="grid h-10 w-10 flex-none place-items-center rounded-full border-2 border-[#c4d0d4] bg-white text-tinta2 active:bg-sube active:text-white" aria-label={'Apuntar un pago: ' + r.i.n} onClick={(e) => { e.stopPropagation(); if (r.i.parte) void pagarFijo(r.i, r.i.parte, false); else hojaPagarFijo(r.i, r.falta) }}><Plus size={20} strokeWidth={3} /></button>
                 : <button className="grid h-10 w-10 flex-none place-items-center rounded-full border-2 border-[#c4d0d4] bg-white text-[#c4d0d4] active:bg-sube active:text-white" aria-label={'Marcar pagado: ' + r.i.n} onClick={(e) => { e.stopPropagation(); void pagarFijo(r.i, r.i.a, false) }}><Check size={20} strokeWidth={3} /></button>}
           </div>
         ))}
