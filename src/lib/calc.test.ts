@@ -153,17 +153,17 @@ describe('para gastar', () => {
     expect(presupuestos(c, [], '2030-03').find((x) => x.c.n === 'Compra')!.b).toBe(100)
     expect(presupuestos(c, [], '2030-04').find((x) => x.c.n === 'Compra')!.b).toBe(400)
   })
-  it('sin meta enseña lo que queda del presupuesto y, aparte, lo que quedará en la cuenta tras los recibos', () => {
+  it('sin meta: se puede gastar lo que hay en la cuenta menos los recibos que faltan, aunque salga negativo', () => {
     const c = cfg()
     c.categorias.find((x) => x.n === 'Compra')!.b = 400
     const p = planMes(c, [mov({ importe: 100 })], '2030-03-10')
     expect(p.conPlan).toBe(false)
-    expect(p.libre).toBe(300)
     // saldo 900, recibos pendientes 700
-    expect(p.trasRecibos).toBe(200)
-    // pasarse del presupuesto sale en negativo, sin recortar a cero
-    expect(planMes(c, [mov({ importe: 450 })], '2030-03-10').libre).toBe(-50)
-    expect(gastoDeHoy(c, [], '2030-03-10', p)).toBeNull()
+    expect(p.libre).toBe(200)
+    expect(p.presuQueda).toBe(300)
+    expect(planMes(c, [mov({ importe: 450 })], '2030-03-10').libre).toBe(-150)
+    // pagar un recibo no cambia lo que queda para gastar: baja el saldo y baja lo pendiente
+    expect(planMes(c, [mov({ importe: 100 }), mov({ importe: 600, categoria: 'Alquiler', fijo: 'alq' })], '2030-03-10').libre).toBe(200)
   })
   it('lo fijo y lo pagado con otra cuenta no cuentan como gasto de hoy', () => {
     const c = cfg({ metas: { '2030-03': 0 } })

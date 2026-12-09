@@ -184,18 +184,20 @@ export function planMes(cfg: Config, movs: Mov[], hoy: string) {
   const conPlan = meta != null
   // Lo que quedará en la cuenta cuando se paguen los recibos que faltan (puede ser negativo)
   const trasRecibos = r2(saldo + adelantados - fijos.pend)
-  // Con meta: lo que se puede gastar para llegar a ella. Sin meta: lo que queda del presupuesto.
-  // En los dos casos puede salir negativo, y se enseña tal cual.
-  const libre = conPlan ? r2(trasRecibos - nominas - reservar - meta!) : r2(presu - gastado)
+  // Lo que de verdad se puede gastar: el dinero que hay, menos los recibos que faltan.
+  // Con meta, además se aparta lo que no es para este mes y la propia meta.
+  // Puede salir negativo, y se enseña tal cual.
+  const libre = conPlan ? r2(trasRecibos - nominas - reservar - meta!) : trasRecibos
+  const presuQueda = r2(presu - gastado)
   const alDia = libre > 0 ? libre / diasQuedan : 0
-  const estado: 'mal' | 'ojo' | 'bien' = libre < 0 ? 'mal' : conPlan ? (libre === 0 ? 'ojo' : 'bien') : trasRecibos < 0 || pct >= 0.85 ? 'ojo' : 'bien'
-  return { mes, diasMes, diasQuedan, saldo, fijos, meta, nominas, reservar, adelantados, presu, gastado, pct, conPlan, libre, trasRecibos, alDia, estado }
+  const estado: 'mal' | 'ojo' | 'bien' = libre < 0 ? 'mal' : libre === 0 || (presu > 0 && pct >= 0.85) ? 'ojo' : 'bien'
+  return { presuQueda, mes, diasMes, diasQuedan, saldo, fijos, meta, nominas, reservar, adelantados, presu, gastado, pct, conPlan, libre, trasRecibos, alDia, estado }
 }
 export type PlanMes = ReturnType<typeof planMes>
 
 /** Tarjeta "Hoy llevas gastado": lo de hoy frente al límite diario */
 export function gastoDeHoy(cfg: Config, movs: Mov[], hoy: string, plan: PlanMes) {
-  if (!plan.conPlan || !(plan.libre > 0)) return null
+  if (!(plan.libre > 0)) return null
   const disp = Math.round(plan.libre)
   if (!(disp > 0)) return null
   const g = movs.reduce((a, m) => {

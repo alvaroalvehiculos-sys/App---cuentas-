@@ -67,7 +67,7 @@ export default function Inicio({ d, ui }: Props) {
   const ing = estadoIngresos(cfg, movs, mes)
   const ultimos = [...movs].sort(ordenDesc).slice(0, 5)
   const colorPlan = plan.estado === 'mal' ? '#e0533d' : plan.estado === 'ojo' ? '#d98a12' : '#0f9f77'
-  const frac = plan.conPlan ? Math.min(1, plan.diasQuedan / plan.diasMes) : Math.min(plan.pct, 1)
+  const frac = plan.libre > 0 ? Math.min(1, plan.diasQuedan / plan.diasMes) : 1
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -138,7 +138,7 @@ export default function Inicio({ d, ui }: Props) {
                 <div className="text-[13px] font-semibold text-apagado">{gHoy.queda >= 0 ? 'Te quedan para hoy' : 'Te has pasado'}</div>
                 <div className="num mb-2 mt-0.5 text-[26px] font-extrabold tracking-tight" style={{ color: t.text }}>{eurR(Math.abs(gHoy.queda))}</div>
                 <p className="text-[14.5px] leading-snug text-tinta2">
-                  {gHoy.queda < 0 ? `Mañana tendréis un poco menos para llegar al ${plan.diasMes} según el plan.` : gHoy.p < 0.6 ? 'Vas bien. Lo que no gastes hoy se suma a mañana.' : 'Estás cerca del límite de hoy. Mejor parar aquí.'}
+                  {gHoy.queda < 0 ? `Mañana tendréis un poco menos para llegar al ${plan.diasMes}.` : gHoy.p < 0.6 ? 'Vas bien. Lo que no gastes hoy se suma a mañana.' : 'Estás cerca del límite de hoy. Mejor parar aquí.'}
                 </p>
               </div>
             </div>
@@ -152,8 +152,8 @@ export default function Inicio({ d, ui }: Props) {
 
       {(!gHoy || detalle) && (
         <div className="tarjeta" data-plan>
-          <TituloTarjeta derecha={<Pildora tono={plan.estado}>{plan.libre < 0 ? (plan.conPlan ? 'Por debajo' : 'Te has pasado') : plan.conPlan ? 'Según el plan' : plan.estado === 'ojo' ? 'Cuidado' : 'Vas bien'}</Pildora>}>
-            {plan.conPlan ? `Para gastar hasta el ${plan.diasMes}` : 'Día a día'}
+          <TituloTarjeta derecha={<Pildora tono={plan.estado}>{plan.libre < 0 ? 'No llega' : plan.estado === 'ojo' ? 'Cuidado' : plan.conPlan ? 'Según el plan' : 'Vas bien'}</Pildora>}>
+            Para gastar hasta el {plan.diasMes}
           </TituloTarjeta>
           <div className="flex items-center gap-4">
             <div className="relative h-24 w-24 flex-none">
@@ -163,26 +163,22 @@ export default function Inicio({ d, ui }: Props) {
               </svg>
               <div className="absolute inset-0 grid place-items-center text-center">
                 <div>
-                  <b className="num block text-xl font-extrabold leading-none tracking-tight">{plan.conPlan ? eurR(plan.alDia) : Math.round(plan.pct * 100) + '%'}</b>
-                  <span className="text-[10px] font-semibold text-apagado">{plan.conPlan ? 'al día' : 'gastado'}</span>
+                  <b className="num block text-xl font-extrabold leading-none tracking-tight">{eurR(plan.alDia)}</b>
+                  <span className="text-[10px] font-semibold text-apagado">al día</span>
                 </div>
               </div>
             </div>
             <div className="min-w-0 flex-1">
               <div className="num text-[26px] font-extrabold leading-tight tracking-tight" data-libre>
                 {plan.libre >= 0 ? eurR(plan.libre) : <span className="text-baja">−{eurR(-plan.libre)}</span>}{' '}
-                <small className="text-sm font-semibold text-tinta2">{plan.libre >= 0 ? (plan.conPlan ? 'puedes gastar' : 'te quedan') : plan.conPlan ? 'por debajo de la meta' : 'te has pasado'}</small>
+                <small className="text-sm font-semibold text-tinta2">{plan.libre >= 0 ? 'puedes gastar' : plan.conPlan ? 'por debajo de la meta' : 'faltan'}</small>
               </div>
               <p className="mt-1.5 text-[13px] leading-snug text-tinta2">
-                {plan.conPlan
-                  ? plan.libre > 0
-                    ? <>Unos <b>{eurR(plan.alDia)} al día</b> durante {plan.diasQuedan} {plan.diasQuedan === 1 ? 'día' : 'días'} para compra, gasolina y todo lo demás, y llegáis al {plan.diasMes} con los <b>{eurR(plan.meta!)}</b> del plan.</>
-                    : <>Con lo que hay en la cuenta y los recibos que faltan, no se llega al {plan.diasMes} con los {eurR(plan.meta!)} del plan. Cada euro que no gastéis acerca la meta.</>
-                  : plan.presu === 0
-                    ? 'Poned un presupuesto a las categorías del día a día (en Presupuesto) para ver cuánto os queda.'
-                    : plan.libre >= 0
-                      ? <>Lleváis <b>{eurR(plan.gastado)}</b> de los {eurR(plan.presu)} del presupuesto del día a día. Unos <b>{eurR(plan.alDia)} al día</b> hasta fin de mes.</>
-                      : <>Lleváis <b>{eurR(plan.gastado)}</b> de los {eurR(plan.presu)} del presupuesto del día a día.</>}
+                {plan.libre > 0
+                  ? <>Es lo que hay en la cuenta después de pagar los recibos que faltan{plan.conPlan ? <> y de guardar los <b>{eurR(plan.meta!)}</b> del plan</> : ''}. Unos <b>{eurR(plan.alDia)} al día</b> durante {plan.diasQuedan} {plan.diasQuedan === 1 ? 'día' : 'días'}.</>
+                  : plan.conPlan
+                    ? <>Con lo que hay en la cuenta y los recibos que faltan, no se llega al {plan.diasMes} con los {eurR(plan.meta!)} del plan.</>
+                    : <>Con lo que hay ahora en la cuenta no llega para los recibos que faltan por pagar.{ing.pend > 0 ? <> Aún tienen que entrar unos <b>{eurR(ing.pend)}</b>.</> : ''}</>}
               </p>
             </div>
           </div>
@@ -198,7 +194,7 @@ export default function Inicio({ d, ui }: Props) {
               <div className="flex justify-between gap-2.5 border-t border-linea pt-1.5 text-sm"><span>Para gastar hasta el {plan.diasMes}</span><b className={`num whitespace-nowrap text-base ${plan.libre < 0 ? 'text-baja' : 'text-tinta'}`}>{E(plan.libre)}</b></div>
             </>}
             {ing.pend > 0 && <div className="text-[11.5px] leading-snug">Faltan por entrar unos {eurR(ing.pend)} este mes (nóminas, variables, ayudas).{plan.conPlan ? ' Según el plan, los sueldos pagan el mes siguiente y los variables y ayudas van a deudas y ahorro: no cuentan para gastar.' : ''}</div>}
-            {!plan.conPlan && <div className="text-[11.5px] leading-snug">Si ponéis la meta del mes (Ajustes → Saldo y meta), la app os dice cuánto podéis gastar cada día para llegar a ella.</div>}
+{plan.presu > 0 && <div className="border-t border-linea pt-1.5 text-[11.5px] leading-snug">Aparte, del presupuesto del día a día (compra, gasolina, ocio…) lleváis {eurR(plan.gastado)} de {eurR(plan.presu)}: {plan.presuQueda >= 0 ? `quedan ${eurR(plan.presuQueda)}` : `os habéis pasado ${eurR(-plan.presuQueda)}`}.</div>}
           </div>
           {empiezaAqui && (
             <p className="nota mt-3 border-t border-linea pt-3">Empezasteis a apuntar el {fechaCorta(cfg.fechaInicial!)}. Lo gastado antes ya está descontado del saldo. Si queréis ver en qué se fue, apuntadlo con su fecha (botón +, «Otro día»): no se resta otra vez.</p>
