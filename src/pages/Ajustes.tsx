@@ -1,12 +1,14 @@
 import { ChevronLeft, Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Cabecera, TituloTarjeta } from '../components/filas'
+import { EstadoNube, FormNube } from '../components/Nube'
 import { avisar, Hoja, HojaForm, Icono, ICONOS } from '../components/ui'
 import type { Props } from '../ctx'
 import { cambiarConfig, db, exportar, importarArchivo, nuevoId } from '../db'
 import { hayPin, pinCorrecto, ponerPin, quitarPin } from '../lib/seguro'
 import { COLORES, COLORES_CUENTA } from '../lib/config'
 import { aTexto, eur, fechaCorta, mesDe, mesNombre, parseImporte } from '../lib/fmt'
+import { hayNube } from '../lib/nube-config'
 import { movimientosPegados } from '../lib/pegar'
 import type { Categoria, Cuenta, Tipo } from '../types'
 import { descargar } from './Resumen'
@@ -177,16 +179,22 @@ export default function Ajustes({ d, ui }: Props) {
         <p className="nota mt-2.5">Los gastos fijos y los ingresos previstos se añaden en <b>Presupuesto</b>; las deudas, en <b>Deudas</b>; los hitos y reglas, en <b>Plan</b>.</p>
       </div>
 
+      {hayNube() && (
+        <div className="tarjeta flex flex-col gap-2.5">
+          <TituloTarjeta>Compartir entre los dos móviles</TituloTarjeta>
+          <EstadoNube onConectar={() => ui.hoja(<Hoja titulo="Conectar este móvil" onCerrar={ui.cerrar}><FormNube onHecho={() => { avisar('Móvil conectado'); ui.cerrar() }} /></Hoja>)} />
+        </div>
+      )}
+
       <div className="tarjeta flex flex-col gap-2.5">
         <TituloTarjeta>Copia de seguridad</TituloTarjeta>
-        <p className="nota -mt-2">Los datos están solo en este móvil. Guardad una copia de vez en cuando (por ejemplo en Archivos o iCloud), mejor con contraseña.</p>
+        <p className="nota -mt-2">Guardad una copia de vez en cuando (por ejemplo en Archivos o iCloud), mejor con contraseña.</p>
         <button className="btn-oscuro" onClick={guardarCopia}>Guardar copia</button>
         <button className="btn-gris" onClick={() => archivo.current?.click()}>Recuperar copia</button>
         <input ref={archivo} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { void cargarCopia(e.target.files?.[0]); e.target.value = '' }} />
         <button className="btn-gris" onClick={() => ui.hoja(<HojaPegar d={d} ui={ui} />)}>Traer movimientos de la app antigua</button>
         <p className="nota">Recuperar una copia sustituye todo lo que haya en este móvil.</p>
       </div>
-      <p className="nota px-1 text-center">Nuestras cuentas · los datos se guardan solo en este dispositivo</p>
     </div>
   )
 }

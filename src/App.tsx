@@ -2,9 +2,12 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ChartPie, CreditCard, Flag, House, List, Plus } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import HojaMov from './components/HojaMov'
+import { FormNube } from './components/Nube'
 import { Avisos } from './components/ui'
 import type { Ui, Vista } from './ctx'
 import { db, guardarConfig, importarArchivo, leerConfig } from './db'
+import { sincronizar } from './lib/nube'
+import { hayNube } from './lib/nube-config'
 import { hayPin, pinCorrecto } from './lib/seguro'
 import { configInicial } from './lib/config'
 import { hoyISO, mesDe, parseImporte } from './lib/fmt'
@@ -65,6 +68,25 @@ export default function App() {
       window.removeEventListener('focus', mirar)
     }
   }, [])
+
+  // Compartido: se pone al día al abrir, al volver a la app, cada 20 segundos y poco después de cada cambio
+  useEffect(() => {
+    if (!hayNube()) return
+    const ver = () => { if (!document.hidden) void sincronizar() }
+    const id = setInterval(ver, 20000)
+    document.addEventListener('visibilitychange', ver)
+    window.addEventListener('online', ver)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', ver)
+      window.removeEventListener('online', ver)
+    }
+  }, [])
+  useEffect(() => {
+    if (!hayNube() || !cfg) return
+    const id = setTimeout(() => void sincronizar(), 1200)
+    return () => clearTimeout(id)
+  }, [cfg, movsTodos, deudasTodas])
 
   // La franja de la hora y la batería toma el color del fondo: oscuro en Inicio (cabecera oscura) y con el PIN
   const oscuro = cerrada || vista === 'inicio'
@@ -139,6 +161,7 @@ function Bienvenida() {
   const [saldo, setSaldo] = useState('')
   const [error, setError] = useState('')
   const archivo = useRef<HTMLInputElement>(null)
+  const [unir, setUnir] = useState(false)
   const empezar = async () => {
     const personas = [a.trim(), b.trim()].filter(Boolean)
     if (!personas.length) return setError('Pon al menos tu nombre.')
@@ -146,6 +169,17 @@ function Bienvenida() {
     if (saldo.trim() && !isFinite(s)) return setError('El saldo tiene que ser una cantidad en euros.')
     await guardarConfig({ ...configInicial(), personas, ...(isFinite(s) ? { saldoInicial: s, fechaInicial: hoyISO() } : {}) })
   }
+  if (unir)
+    return (
+      <div className="mx-auto flex min-h-dvh max-w-[560px] flex-col gap-4 px-[18px] pb-10 pt-[calc(env(safe-area-inset-top)+28px)]">
+        <div>
+          <h1 className="text-[28px] font-extrabold tracking-tight">Conectar con el otro móvil</h1>
+          <p className="mt-1.5 text-[15px] leading-snug text-tinta2">Escribe el correo y la clave de la casa, los mismos que se pusieron en el otro móvil. Este se llenará con vuestras cuentas.</p>
+        </div>
+        <FormNube onHecho={() => undefined} />
+        <button className="btn-claro" onClick={() => setUnir(false)}>Volver</button>
+      </div>
+    )
   return (
     <div className="mx-auto flex min-h-dvh max-w-[560px] flex-col gap-4 px-[18px] pb-10 pt-[calc(env(safe-area-inset-top)+28px)]">
       <div>
@@ -158,10 +192,11 @@ function Bienvenida() {
         <div><label className="etiqueta" htmlFor="bs">Saldo de hoy en la cuenta conjunta (€)</label><input id="bs" className="campo num" inputMode="decimal" placeholder="Se puede poner luego" value={saldo} onChange={(e) => setSaldo(e.target.value)} /></div>
         <div className="min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
         <button className="btn-verde" onClick={empezar}>Empezar</button>
+        {hayNube() && <button className="btn-oscuro" onClick={() => setUnir(true)}>Ya la usamos en otro móvil: conectar</button>}
         <button className="btn-claro" onClick={() => archivo.current?.click()}>Ya tengo una copia: recuperarla</button>
         <input ref={archivo} type="file" accept=".json,application/json" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { await importarArchivo(await f.text()) } catch (x) { setError((x as Error).message) } }} />
       </div>
-      <p className="nota">Los datos se guardan solo en este móvil. Nadie más los ve.</p>
+      <p className="nota">Los datos se guardan en este móvil. Si conectáis los dos, viajan cifrados y nadie más puede leerlos.</p>
     </div>
   )
 }

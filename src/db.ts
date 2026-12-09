@@ -70,4 +70,6 @@ export async function importar(json: string): Promise<void> {
     await db.deudas.bulkPut(d.deudas ?? [])
     await guardarConfig({ ...configInicial(), ...d.config })
   })
+  // Si este móvil comparte, la copia recuperada pasa a ser lo que ven los dos
+  if (localStorage.getItem('nube')) localStorage.setItem('nube-subir', '1')
 }
