@@ -68,7 +68,7 @@ export default function Inicio({ d, ui }: Props) {
 
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="-mx-[18px] -mt-[calc(env(safe-area-inset-top)+14px)] flex flex-col gap-3.5 rounded-b-[30px] bg-tinta px-[22px] pb-[22px] pt-[calc(env(safe-area-inset-top)+18px)] text-white">
+      <div className="-mx-[18px] -mt-[calc(env(safe-area-inset-top)+30px)] flex flex-col gap-3.5 rounded-b-[30px] bg-tinta px-[22px] pb-[22px] pt-[calc(env(safe-area-inset-top)+36px)] text-white">
         <div className="flex items-center justify-between">
           <div>
             <div className="text-[13px] font-medium text-[#b9d3dc]">{hora < 14 ? 'Buenos días' : hora < 21 ? 'Buenas tardes' : 'Buenas noches'} · {fechaLarga(hoy)}</div>

@@ -100,8 +100,7 @@ export default function App() {
   const p = { d, ui }
   return (
     <div className="min-h-dvh bg-fondo">
-      {vista === 'inicio' && <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[max(env(safe-area-inset-top),6px)] bg-tinta" />}
-      <main className="pb-[calc(env(safe-area-inset-bottom)+104px)] pt-[calc(env(safe-area-inset-top)+14px)]">
+      <main className="pb-[calc(env(safe-area-inset-bottom)+104px)] pt-[calc(env(safe-area-inset-top)+30px)]">
         <div className="mx-auto max-w-[560px] px-[18px]">
           {vista === 'inicio' && <Inicio {...p} />}
           {vista === 'movimientos' && <Movimientos {...p} q={q} setQ={setQ} />}
