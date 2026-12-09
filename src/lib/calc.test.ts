@@ -36,7 +36,24 @@ describe('saldo', () => {
   it('cuenta solo desde el día de partida, sin lo ya pagado ni lo de otras cuentas', () => {
     const movs = [mov({ fecha: '2030-03-01', importe: 600 }), mov({ importe: 40 }), mov({ importe: 25, pago: 'efectivo' }), mov({ importe: 99, pago: 'visa' }), mov({ importe: 70, noSaldo: true }), mov({ tipo: 'ingreso', importe: 200, categoria: 'Ayudas' })]
     expect(saldoConjunta(cfg(), movs)).toBe(1135)
-    expect(saldoConjunta(cfg({ saldoInicial: undefined }), movs)).toBeNull()
+    // Sin saldo de partida cuenta todo lo apuntado, partiendo de cero (aunque salga negativo)
+    expect(saldoConjunta(cfg({ saldoInicial: undefined }), movs)).toBe(-465)
+  })
+  it('lo apuntado el mismo día antes de escribir el saldo no se resta dos veces', () => {
+    const c = cfg({ fechaInicial: '2030-03-10', saldoMomento: '2030-03-10T12:00:00.000Z' })
+    const antes = mov({ importe: 300, creado: '2030-03-10T09:00:00.000Z' })
+    const despues = mov({ importe: 20, creado: '2030-03-10T18:00:00.000Z' })
+    const manana = mov({ importe: 5, fecha: '2030-03-11', creado: '2030-03-11T08:00:00.000Z' })
+    expect(saldoConjunta(c, [antes, despues, manana])).toBe(975)
+    // y los recibos ya marcados siguen figurando como pagados
+    const fijo = mov({ importe: 600, categoria: 'Alquiler', fijo: 'alq', creado: '2030-03-10T09:00:00.000Z' })
+    expect(saldoConjunta(c, [fijo])).toBe(1000)
+    expect(estadoFijos(c, [fijo], '2030-03').pagados).toBe(1)
+  })
+  it('una cuenta personal sin saldo puesto enseña lo apuntado en ella', () => {
+    const c = cfg({ saldos: {} })
+    expect(saldoCuenta(c, [], 'rev')).toBeNull()
+    expect(saldoCuenta(c, [mov({ pago: 'rev', importe: 20 })], 'rev')).toBe(-20)
   })
   it('la cuenta de ahorro sube con lo apartado y la personal con lo suyo', () => {
     const movs = [mov({ categoria: 'Ahorro', importe: 150 }), mov({ pago: 'rev', importe: 20 }), mov({ pago: 'rev', tipo: 'ingreso', importe: 5, categoria: 'Otros ingresos' })]
@@ -82,8 +99,9 @@ describe('deudas', () => {
 
 describe('para gastar', () => {
   it('con meta: saldo menos fijos pendientes, nóminas, extras por apartar y la meta', () => {
-    const c = cfg({ metas: { '2030-03': 100 } })
-    const movs = [mov({ tipo: 'ingreso', categoria: 'Nómina', importe: 1500 }), mov({ tipo: 'ingreso', categoria: 'Ayudas', importe: 200 }), mov({ categoria: 'Deudas', importe: 50 }), mov({ fecha: '2030-03-22', importe: 20 })]
+    // La nómina entra el día 20 y el cierre es el 20: es para el mes que viene
+    const c = cfg({ metas: { '2030-03': 100 }, diaCierre: 20 })
+    const movs = [mov({ tipo: 'ingreso', categoria: 'Nómina', importe: 1500, fecha: '2030-03-20' }), mov({ tipo: 'ingreso', categoria: 'Ayudas', importe: 200 }), mov({ categoria: 'Deudas', importe: 50 }), mov({ fecha: '2030-03-22', importe: 20 })]
     const p = planMes(c, movs, '2030-03-22')
     // saldo 1000+1500+200-50-20 = 2630; fijos 700; nómina 1500; reservar 150; meta 100
     expect(p.saldo).toBe(2630)
@@ -94,6 +112,14 @@ describe('para gastar', () => {
     expect(h.g).toBe(20)
     expect(h.limite).toBe(20)
     expect(h.aviso).toBe('Casi al límite')
+  })
+  it('una nómina cobrada a principios de mes es para gastar ese mes; a final de mes, para el siguiente', () => {
+    const c = cfg({ metas: { '2030-03': 100 }, diaCierre: 27 })
+    const pronto = planMes(c, [mov({ tipo: 'ingreso', categoria: 'Nómina', importe: 1500, fecha: '2030-03-10' })], '2030-03-10')
+    expect(pronto.nominas).toBe(0)
+    expect(pronto.libre).toBe(1000 + 1500 - 700 - 100)
+    const tarde = planMes(c, [mov({ tipo: 'ingreso', categoria: 'Nómina', importe: 1500, fecha: '2030-03-28' })], '2030-03-28')
+    expect(tarde.nominas).toBe(1500)
   })
   it('cualquier gasto que no sea fijo baja lo que queda, tenga o no presupuesto su categoría', () => {
     const c = cfg()
@@ -110,13 +136,16 @@ describe('para gastar', () => {
     expect(presupuestos(c, [], '2030-03').find((x) => x.c.n === 'Compra')!.b).toBe(100)
     expect(presupuestos(c, [], '2030-04').find((x) => x.c.n === 'Compra')!.b).toBe(400)
   })
-  it('sin meta usa el presupuesto del día a día y no deja gastar lo que no hay', () => {
+  it('sin meta enseña lo que queda del presupuesto y, aparte, lo que quedará en la cuenta tras los recibos', () => {
     const c = cfg()
     c.categorias.find((x) => x.n === 'Compra')!.b = 400
     const p = planMes(c, [mov({ importe: 100 })], '2030-03-10')
     expect(p.conPlan).toBe(false)
-    expect(p.libre).toBe(200)
-    expect(p.ajustado).toBe(true)
+    expect(p.libre).toBe(300)
+    // saldo 900, recibos pendientes 700
+    expect(p.trasRecibos).toBe(200)
+    // pasarse del presupuesto sale en negativo, sin recortar a cero
+    expect(planMes(c, [mov({ importe: 450 })], '2030-03-10').libre).toBe(-50)
     expect(gastoDeHoy(c, [], '2030-03-10', p)).toBeNull()
   })
   it('lo fijo y lo pagado con otra cuenta no cuentan como gasto de hoy', () => {

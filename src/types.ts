@@ -126,8 +126,10 @@ export interface Config {
   diaCierre: number
   saldoInicial?: number
   fechaInicial?: string
+  /** Momento exacto en que se escribió el saldo: lo apuntado ese día antes de ese momento ya está dentro de la cifra */
+  saldoMomento?: string
   metas: Record<string, number>
-  saldos: Record<string, { saldo: number; fecha: string }>
+  saldos: Record<string, { saldo: number; fecha: string; momento?: string }>
   mod: number
 }
 

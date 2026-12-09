@@ -10,27 +10,39 @@ export const ordenDesc = (a: Mov, b: Mov) => b.fecha.localeCompare(a.fecha) || b
 
 const conRol = (cfg: Config, rol: Categoria['rol']) => new Set(cfg.categorias.filter((c) => c.rol === rol).map((c) => c.n))
 
-/** Saldo de la cuenta conjunta: saldo de partida más lo que entra y menos lo que sale desde ese día */
-export function saldoConjunta(cfg: Config, movs: Mov[]): number | null {
-  if (cfg.saldoInicial == null || !isFinite(cfg.saldoInicial) || !cfg.fechaInicial) return null
-  let s = cfg.saldoInicial
-  for (const m of movs) if (m.fecha >= cfg.fechaInicial && !m.noSaldo && esConj(m.pago)) s += signo(m)
+/**
+ * ¿Este movimiento cambia un saldo escrito el día `fecha`?
+ * No, si es anterior a ese día o si se apuntó ese mismo día antes de escribir el saldo
+ * (entonces la cifra del banco ya lo llevaba dentro y se restaría dos veces).
+ */
+const cuentaDesde = (m: Mov, fecha?: string, momento?: string) =>
+  !m.noSaldo && (!fecha || m.fecha > fecha || (m.fecha === fecha && (!momento || m.creado > momento)))
+export const haySaldo = (cfg: Config) => cfg.saldoInicial != null && isFinite(cfg.saldoInicial) && !!cfg.fechaInicial
+/** ¿Cuenta para el saldo de la conjunta? Sin saldo de partida cuenta todo lo apuntado, partiendo de cero */
+export const enSaldo = (cfg: Config, m: Mov) => (haySaldo(cfg) ? cuentaDesde(m, cfg.fechaInicial, cfg.saldoMomento) : !m.noSaldo)
+
+/** Saldo de la cuenta conjunta: saldo de partida (o cero si aún no se ha puesto) más lo que entra y menos lo que sale */
+export function saldoConjunta(cfg: Config, movs: Mov[]): number {
+  let s = haySaldo(cfg) ? cfg.saldoInicial! : 0
+  for (const m of movs) if (esConj(m.pago) && enSaldo(cfg, m)) s += signo(m)
   return r2(s)
 }
 
 export function saldoCuenta(cfg: Config, movs: Mov[], id: string): number | null {
   const c = cfg.cuentas.find((x) => x.id === id)
   const s = cfg.saldos[id]
-  if (!c || !s) return null
+  if (!c || c.tipo === 'credito') return null
   const ahorro = conRol(cfg, 'ahorro')
-  let t = s.saldo
+  let t = s?.saldo ?? 0
+  let toca = !!s
   for (const m of movs) {
-    if (m.fecha < s.fecha || m.noSaldo) continue
+    if (!cuentaDesde(m, s?.fecha, s?.momento)) continue
     if (c.tipo === 'ahorro') {
-      if (m.tipo === 'gasto' && ahorro.has(m.categoria)) t += m.importe
-    } else if (m.pago === id) t += signo(m)
+      if (m.tipo === 'gasto' && ahorro.has(m.categoria)) { t += m.importe; toca = true }
+    } else if (m.pago === id) { t += signo(m); toca = true }
   }
-  return r2(t)
+  // Sin saldo puesto y sin nada apuntado en ella, no hay nada que enseñar
+  return toca ? r2(t) : null
 }
 
 /** Lo gastado en el mes con una tarjeta de crédito (se cobra al mes siguiente) */
@@ -138,11 +150,15 @@ export function planMes(cfg: Config, movs: Mov[], hoy: string) {
   const meta = typeof cfg.metas[mes] === 'number' ? cfg.metas[mes] : null
   const nomina = conRol(cfg, 'nomina')
   const apartar = new Set([...conRol(cfg, 'ahorro'), ...conRol(cfg, 'deudas')])
-  const desde = (m: Mov) => !!cfg.fechaInicial && m.fecha >= cfg.fechaInicial && !m.noSaldo
+  // Dinero que está en la cuenta pero no es para gastar este mes. Aquí manda la fecha, no la hora:
+  // aunque se apuntara antes de escribir el saldo, sigue estando dentro de él.
+  const desde = (m: Mov) => !m.noSaldo && (!haySaldo(cfg) || m.fecha >= cfg.fechaInicial!)
+  // Una nómina es «para el mes que viene» solo si entra a final de mes (desde el día de cierre)
+  const finDeMes = (m: Mov) => Number(m.fecha.slice(8)) >= (cfg.diaCierre || 25)
   const cms = cm.filter(desde)
   // Según el plan no son para gastar este mes: las nóminas (pagan el mes siguiente) y
   // los variables, ayudas o extras que aún no se han llevado a deudas o ahorro.
-  const nominas = cms.reduce((a, m) => a + (m.tipo === 'ingreso' && nomina.has(m.categoria) ? m.importe : 0), 0)
+  const nominas = cms.reduce((a, m) => a + (m.tipo === 'ingreso' && nomina.has(m.categoria) && finDeMes(m) ? m.importe : 0), 0)
   const extraEntra = cms.reduce((a, m) => a + (m.tipo === 'ingreso' && !nomina.has(m.categoria) ? m.importe : 0), 0)
   const extraSale = cms.reduce((a, m) => a + (m.tipo === 'gasto' && !m.fijo && apartar.has(m.categoria) ? m.importe : 0), 0)
   const reservar = Math.max(0, extraEntra - extraSale)
@@ -156,21 +172,15 @@ export function planMes(cfg: Config, movs: Mov[], hoy: string) {
   const gastado = cm.reduce((a, m) => a + (m.tipo === 'gasto' && !m.fijo && !fueraDe.has(m.categoria) ? m.importe : 0), 0)
   const pct = presu ? gastado / presu : 0
 
-  const conPlan = meta != null && saldo != null
-  let libre: number
-  let ajustado = false
-  if (conPlan) libre = saldo! + adelantados - fijos.pend - nominas - reservar - meta!
-  else {
-    libre = presu - gastado
-    const real = saldo == null ? null : saldo - fijos.pend
-    if (real != null && real < libre) {
-      libre = real
-      ajustado = true
-    }
-  }
+  const conPlan = meta != null
+  // Lo que quedará en la cuenta cuando se paguen los recibos que faltan (puede ser negativo)
+  const trasRecibos = r2(saldo + adelantados - fijos.pend)
+  // Con meta: lo que se puede gastar para llegar a ella. Sin meta: lo que queda del presupuesto.
+  // En los dos casos puede salir negativo, y se enseña tal cual.
+  const libre = conPlan ? r2(trasRecibos - nominas - reservar - meta!) : r2(presu - gastado)
   const alDia = libre > 0 ? libre / diasQuedan : 0
-  const estado: 'mal' | 'ojo' | 'bien' = libre <= 0 ? 'mal' : conPlan ? 'bien' : ajustado ? 'ojo' : pct > 1.005 ? 'mal' : pct >= 0.85 ? 'ojo' : 'bien'
-  return { mes, diasMes, diasQuedan, saldo, fijos, meta, nominas, reservar, adelantados, presu, gastado, pct, conPlan, libre, ajustado, alDia, estado }
+  const estado: 'mal' | 'ojo' | 'bien' = libre < 0 ? 'mal' : conPlan ? (libre === 0 ? 'ojo' : 'bien') : trasRecibos < 0 || pct >= 0.85 ? 'ojo' : 'bien'
+  return { mes, diasMes, diasQuedan, saldo, fijos, meta, nominas, reservar, adelantados, presu, gastado, pct, conPlan, libre, trasRecibos, alDia, estado }
 }
 export type PlanMes = ReturnType<typeof planMes>
 

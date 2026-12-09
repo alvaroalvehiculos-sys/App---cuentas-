@@ -28,7 +28,7 @@ export default function Ajustes({ d, ui }: Props) {
     ui.hoja(
       <HojaForm
         titulo="Saldo y meta del plan"
-        intro="El saldo se calcula desde esta cifra, sumando lo que entra y restando lo que sale. Si no cuadra con el banco, pon aquí el saldo real de hoy."
+        intro="Pon lo que marca el banco ahora mismo. A partir de aquí la app suma lo que entra y resta lo que sale. Lo que ya tengáis apuntado hasta este momento no se vuelve a restar. Si algún día no cuadra con el banco, vuelve a poner aquí el saldo real."
         campos={[
           { k: 's', etiqueta: 'Saldo en la cuenta conjunta (€)', tipo: 'importe' },
           { k: 'f', etiqueta: 'A fecha de', tipo: 'fecha' },
@@ -38,12 +38,15 @@ export default function Ajustes({ d, ui }: Props) {
         onGuardar={async (v) => {
           const s = parseImporte(v.s)
           if (!isFinite(s)) return 'Escribe el saldo en euros, por ejemplo 693,50.'
+          const igual = s === cfg.saldoInicial && (String(v.f) || ui.hoy) === cfg.fechaInicial
           const metas = { ...cfg.metas }
           const m = parseImporte(v.m)
           if (String(v.m).trim() && !isFinite(m)) return 'La meta tiene que ser una cantidad en euros.'
           if (isFinite(m)) metas[mes] = m
           else delete metas[mes]
-          await cambiarConfig({ saldoInicial: s, fechaInicial: String(v.f) || ui.hoy, metas })
+          const f = String(v.f) || ui.hoy
+          // Si es el saldo de hoy, lo apuntado hoy hasta este momento ya va dentro de la cifra
+          await cambiarConfig(igual ? { metas } : { saldoInicial: s, fechaInicial: f, saldoMomento: f === ui.hoy ? new Date().toISOString() : undefined, metas })
           avisar('Saldo actualizado')
         }}
         onCerrar={ui.cerrar}
@@ -153,7 +156,7 @@ export default function Ajustes({ d, ui }: Props) {
 
       <div className="tarjeta">
         <TituloTarjeta>Lo principal</TituloTarjeta>
-        <Fila a="Saldo de partida y meta del mes" b={cfg.saldoInicial != null && cfg.fechaInicial ? `${eur(cfg.saldoInicial)} el ${fechaCorta(cfg.fechaInicial)}${cfg.metas[mes] != null ? ` · meta ${eur(cfg.metas[mes])}` : ' · sin meta'}` : 'Sin poner'} onClick={hojaSaldo} />
+        <Fila a="Saldo de partida y meta del mes" b={(cfg.saldoInicial != null && cfg.fechaInicial ? `${eur(cfg.saldoInicial)} el ${fechaCorta(cfg.fechaInicial)}` : 'Saldo sin poner') + (cfg.metas[mes] != null ? ` · meta ${eur(cfg.metas[mes])}` : ' · sin meta')} onClick={hojaSaldo} />
         <Fila a="Quiénes sois" b={cfg.personas.join(' y ') || 'Sin poner'} onClick={hojaPersonas} />
         <Fila a="Bloqueo con PIN" b={conPin ? 'Activado en este móvil' : 'Sin bloqueo: quien abra la app ve todo'} onClick={hojaPin} />
         <Fila a="Cierre de mes" b={cfg.diaCierre ? `Desde el día ${cfg.diaCierre}, lo marcado cuenta para el mes siguiente` : 'No se usa'} onClick={hojaCierre} />

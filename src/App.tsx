@@ -167,7 +167,7 @@ function Bienvenida() {
     if (!personas.length) return setError('Pon al menos tu nombre.')
     const s = parseImporte(saldo)
     if (saldo.trim() && !isFinite(s)) return setError('El saldo tiene que ser una cantidad en euros.')
-    await guardarConfig({ ...configInicial(), personas, ...(isFinite(s) ? { saldoInicial: s, fechaInicial: hoyISO() } : {}) })
+    await guardarConfig({ ...configInicial(), personas, ...(isFinite(s) ? { saldoInicial: s, fechaInicial: hoyISO(), saldoMomento: new Date().toISOString() } : {}) })
   }
   if (unir)
     return (
