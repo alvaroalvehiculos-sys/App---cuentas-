@@ -1,0 +1,72 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  @apply bg-stone-100 text-stone-900 antialiased dark:bg-neutral-950 dark:text-stone-100;
+  overscroll-behavior-y: none;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+input,
+select,
+textarea {
+  font-size: 16px; /* evita el zoom automático de iOS */
+}
+
+@utility tarjeta {
+  @apply rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-200/70 dark:bg-neutral-900 dark:ring-neutral-800;
+}
+
+@utility btn {
+  @apply inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold transition active:scale-[0.97] disabled:opacity-40;
+}
+
+@utility btn-primario {
+  @apply btn bg-emerald-600 text-white hover:bg-emerald-700;
+}
+
+@utility btn-suave {
+  @apply btn bg-stone-100 text-stone-800 hover:bg-stone-200 dark:bg-neutral-800 dark:text-stone-100 dark:hover:bg-neutral-700;
+}
+
+@utility btn-peligro {
+  @apply btn bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/50 dark:text-red-300;
+}
+
+@utility campo {
+  @apply min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-stone-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 dark:border-neutral-700 dark:bg-neutral-800 dark:text-stone-100;
+}
+
+@utility etiqueta {
+  @apply mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400;
+}
+
+@utility tenue {
+  @apply text-stone-500 dark:text-stone-400;
+}
+
+@utility chip {
+  @apply inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium;
+}
+
+@keyframes subir {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.animar-subir {
+  animation: subir 0.18s ease-out;
+}
