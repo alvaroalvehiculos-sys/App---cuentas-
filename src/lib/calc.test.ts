@@ -95,6 +95,13 @@ describe('para gastar', () => {
     expect(h.limite).toBe(20)
     expect(h.aviso).toBe('Casi al límite')
   })
+  it('cualquier gasto que no sea fijo baja lo que queda, tenga o no presupuesto su categoría', () => {
+    const c = cfg()
+    c.categorias.find((x) => x.n === 'Compra')!.b = 400
+    const antes = planMes(c, [], '2030-03-10').libre
+    const otra = c.categorias.find((x) => x.tipo === 'gasto' && !x.fx && !x.rol && !x.d)!.n
+    expect(planMes(c, [mov({ importe: 30, categoria: otra })], '2030-03-10').libre).toBe(antes - 30)
+  })
   it('un mes puede tener su propio límite sin cambiar el de los demás', () => {
     const c = cfg()
     const compra = c.categorias.find((x) => x.n === 'Compra')!

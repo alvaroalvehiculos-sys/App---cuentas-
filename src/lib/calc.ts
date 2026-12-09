@@ -149,10 +149,11 @@ export function planMes(cfg: Config, movs: Mov[], hoy: string) {
   // Recibos del mes que viene ya cobrados (cierre de mes): no cuentan para la meta de este
   const adelantados = movs.reduce((a, m) => a + (m.tipo === 'gasto' && m.fijo && esConj(m.pago) && mesDe(m.fecha) > mes && desde(m) ? m.importe : 0), 0)
 
-  const diario = cfg.categorias.filter((c) => c.tipo === 'gasto' && c.d)
-  const presu = diario.reduce((a, c) => a + presuDe(c, mes), 0)
-  const nombres = new Set(diario.map((c) => c.n))
-  const gastado = cm.reduce((a, m) => a + (m.tipo === 'gasto' && nombres.has(m.categoria) ? m.importe : 0), 0)
+  // Todo lo que no es un fijo ni va a deudas o ahorro cuenta: también perros, regalos, «otros»…
+  // Así cualquier gasto que se apunte mueve la cifra, tenga o no presupuesto su categoría.
+  const fueraDe = new Set(cfg.categorias.filter((c) => c.tipo === 'gasto' && (c.fx || c.rol)).map((c) => c.n))
+  const presu = cfg.categorias.reduce((a, c) => a + (c.tipo === 'gasto' && !fueraDe.has(c.n) ? presuDe(c, mes) : 0), 0)
+  const gastado = cm.reduce((a, m) => a + (m.tipo === 'gasto' && !m.fijo && !fueraDe.has(m.categoria) ? m.importe : 0), 0)
   const pct = presu ? gastado / presu : 0
 
   const conPlan = meta != null && saldo != null
