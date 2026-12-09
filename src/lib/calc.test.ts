@@ -4,6 +4,7 @@ import { planDeudas, cierreDeMes, estadoDeudas, estadoFijos, estadoIngresos, gas
 import { configInicial } from './config'
 import { diaLargo, eur, moverMes, parseImporte } from './fmt'
 import { movimientosPegados } from './pegar'
+import { cifrar, descifrar, estaCifrado } from './seguro'
 
 let n = 0
 const mov = (p: Partial<Mov>): Mov => ({ id: 'm' + ++n, fecha: '2030-03-10', tipo: 'gasto', importe: 10, categoria: 'Compra', concepto: '', quien: 'Uno', pago: 'conjunta', creado: '2030-03-10T10:00:' + String(n).padStart(2, '0'), mod: 1, ...p })
@@ -165,5 +166,16 @@ describe('plan mes a mes', () => {
     expect(p.diferencia).toBe(400)
     expect(p.meses.map((m) => m.cumplido)).toEqual([true, true, false])
     expect(planDeudas(cfg(), deudas, [], '2030-03-10')).toBeNull()
+  })
+})
+
+describe('copia cifrada', () => {
+  it('solo se abre con su contraseña y no deja nada legible', async () => {
+    const c = await cifrar('{"saldo":1234,"nombre":"Familia"}', 'clave larga')
+    expect(estaCifrado(c)).toBe(true)
+    expect(c).not.toContain('Familia')
+    expect(await descifrar(c, 'clave larga')).toBe('{"saldo":1234,"nombre":"Familia"}')
+    await expect(descifrar(c, 'otra')).rejects.toThrow('contraseña')
+    expect(estaCifrado('{"app":"cuentas"}')).toBe(false)
   })
 })

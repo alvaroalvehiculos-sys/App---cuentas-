@@ -3,7 +3,8 @@ import { useRef, useState } from 'react'
 import { Cabecera, TituloTarjeta } from '../components/filas'
 import { avisar, Hoja, HojaForm, Icono, ICONOS } from '../components/ui'
 import type { Props } from '../ctx'
-import { cambiarConfig, db, exportar, importar, nuevoId } from '../db'
+import { cambiarConfig, db, exportar, importarArchivo, nuevoId } from '../db'
+import { hayPin, pinCorrecto, ponerPin, quitarPin } from '../lib/seguro'
 import { COLORES, COLORES_CUENTA } from '../lib/config'
 import { aTexto, eur, fechaCorta, mesDe, mesNombre, parseImporte } from '../lib/fmt'
 import { movimientosPegados } from '../lib/pegar'
@@ -97,14 +98,45 @@ export default function Ajustes({ d, ui }: Props) {
       />,
     )
 
-  const guardarCopia = async () => {
-    descargar(`Cuentas copia ${ui.hoy}.json`, await exportar(), 'application/json')
-    avisar('Copia guardada')
-  }
+  const guardarCopia = () =>
+    ui.hoja(
+      <HojaForm
+        titulo="Guardar copia"
+        intro="Ponle una contraseña y el archivo no se podrá leer sin ella, aunque acabe en otras manos. Apuntadla: si se olvida, esa copia no se puede abrir."
+        campos={[{ k: 'c', etiqueta: 'Contraseña de la copia', tipo: 'texto' }, { k: 'sin', etiqueta: 'Guardarla sin contraseña (cualquiera que tenga el archivo podrá leerlo)', tipo: 'check' }]}
+        inicial={{ c: '', sin: false }}
+        textoGuardar="Guardar copia"
+        onGuardar={async (v) => {
+          const c = String(v.c)
+          if (!v.sin && c.length < 6) return 'Pon una contraseña de al menos 6 letras o números.'
+          descargar(`Cuentas copia ${ui.hoy}.json`, await exportar(v.sin ? undefined : c), 'application/json')
+          avisar('Copia guardada')
+        }}
+        onCerrar={ui.cerrar}
+      />,
+    )
+  const [conPin, setConPin] = useState(hayPin)
+  const hojaPin = () =>
+    ui.hoja(
+      <HojaForm
+        titulo="Bloqueo con PIN"
+        intro={conPin ? 'Escribe el PIN actual. Deja el nuevo vacío para quitar el bloqueo.' : 'La app pedirá este PIN al abrirla en este móvil. Cada móvil tiene el suyo. Si se olvida, hay que borrar la app y recuperar una copia.'}
+        campos={[...(conPin ? [{ k: 'a', etiqueta: 'PIN actual', tipo: 'importe' as const }] : []), { k: 'n', etiqueta: conPin ? 'PIN nuevo (vacío = quitar)' : 'PIN (4 a 8 números)', tipo: 'importe' }]}
+        inicial={{ a: '', n: '' }}
+        onGuardar={async (v) => {
+          if (conPin && !(await pinCorrecto(String(v.a)))) return 'El PIN actual no es ese.'
+          const n = String(v.n).trim()
+          if (!n && conPin) { quitarPin(); setConPin(false); avisar('Bloqueo quitado'); return }
+          if (!/^\d{4,8}$/.test(n)) return 'El PIN tiene que tener de 4 a 8 números.'
+          await ponerPin(n); setConPin(true); avisar('PIN guardado')
+        }}
+        onCerrar={ui.cerrar}
+      />,
+    )
   const cargarCopia = async (f: File | undefined) => {
     if (!f) return
     try {
-      await importar(await f.text())
+      await importarArchivo(await f.text())
       avisar('Copia recuperada')
       ui.ir('inicio')
     } catch (e) {
@@ -121,6 +153,7 @@ export default function Ajustes({ d, ui }: Props) {
         <TituloTarjeta>Lo principal</TituloTarjeta>
         <Fila a="Saldo de partida y meta del mes" b={cfg.saldoInicial != null && cfg.fechaInicial ? `${eur(cfg.saldoInicial)} el ${fechaCorta(cfg.fechaInicial)}${cfg.metas[mes] != null ? ` · meta ${eur(cfg.metas[mes])}` : ' · sin meta'}` : 'Sin poner'} onClick={hojaSaldo} />
         <Fila a="Quiénes sois" b={cfg.personas.join(' y ') || 'Sin poner'} onClick={hojaPersonas} />
+        <Fila a="Bloqueo con PIN" b={conPin ? 'Activado en este móvil' : 'Sin bloqueo: quien abra la app ve todo'} onClick={hojaPin} />
         <Fila a="Cierre de mes" b={cfg.diaCierre ? `Desde el día ${cfg.diaCierre}, lo marcado cuenta para el mes siguiente` : 'No se usa'} onClick={hojaCierre} />
       </div>
 
@@ -146,7 +179,7 @@ export default function Ajustes({ d, ui }: Props) {
 
       <div className="tarjeta flex flex-col gap-2.5">
         <TituloTarjeta>Copia de seguridad</TituloTarjeta>
-        <p className="nota -mt-2">Los datos están solo en este móvil. Guardad una copia de vez en cuando (por ejemplo en Archivos o iCloud).</p>
+        <p className="nota -mt-2">Los datos están solo en este móvil. Guardad una copia de vez en cuando (por ejemplo en Archivos o iCloud), mejor con contraseña.</p>
         <button className="btn-oscuro" onClick={guardarCopia}>Guardar copia</button>
         <button className="btn-gris" onClick={() => archivo.current?.click()}>Recuperar copia</button>
         <input ref={archivo} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { void cargarCopia(e.target.files?.[0]); e.target.value = '' }} />

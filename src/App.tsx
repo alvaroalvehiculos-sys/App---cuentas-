@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import HojaMov from './components/HojaMov'
 import { Avisos } from './components/ui'
 import type { Ui, Vista } from './ctx'
-import { db, guardarConfig, importar, leerConfig } from './db'
+import { db, guardarConfig, importarArchivo, leerConfig } from './db'
+import { hayPin, pinCorrecto } from './lib/seguro'
 import { configInicial } from './lib/config'
 import { hoyISO, mesDe, parseImporte } from './lib/fmt'
 import Ajustes from './pages/Ajustes'
@@ -34,6 +35,18 @@ export default function App() {
   const [hoja, setHoja] = useState<ReactNode | null>(null)
   const [q, setQ] = useState('')
   const cuerpo = useRef<HTMLElement>(null)
+  const [cerrada, setCerrada] = useState(hayPin)
+
+  // Con PIN: se vuelve a bloquear si la app pasa más de dos minutos en segundo plano
+  useEffect(() => {
+    let salio = 0
+    const ver = () => {
+      if (document.hidden) salio = Date.now()
+      else if (salio && Date.now() - salio > 120000 && hayPin()) setCerrada(true)
+    }
+    document.addEventListener('visibilitychange', ver)
+    return () => document.removeEventListener('visibilitychange', ver)
+  }, [])
 
   // Al cambiar de día o volver a la app, se recalcula solo
   useEffect(() => {
@@ -58,6 +71,7 @@ export default function App() {
     () => (cfg && movsTodos && deudasTodas ? { cfg, movs: movsTodos.filter((m) => !m.borrado), deudas: deudasTodas.filter((x) => !x.borrado).sort((a, b) => a.orden - b.orden) } : null),
     [cfg, movsTodos, deudasTodas],
   )
+  if (cerrada) return <Candado onAbrir={() => setCerrada(false)} />
   if (cfg === undefined || !movsTodos || !deudasTodas) return null
   if (cfg === false || !d) return <Bienvenida />
 
@@ -137,9 +151,41 @@ function Bienvenida() {
         <div className="min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
         <button className="btn-verde" onClick={empezar}>Empezar</button>
         <button className="btn-claro" onClick={() => archivo.current?.click()}>Ya tengo una copia: recuperarla</button>
-        <input ref={archivo} type="file" accept=".json,application/json" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { await importar(await f.text()) } catch (x) { setError((x as Error).message) } }} />
+        <input ref={archivo} type="file" accept=".json,application/json" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { await importarArchivo(await f.text()) } catch (x) { setError((x as Error).message) } }} />
       </div>
       <p className="nota">Los datos se guardan solo en este móvil. Nadie más los ve.</p>
+    </div>
+  )
+}
+
+function Candado({ onAbrir }: { onAbrir: () => void }) {
+  const [pin, setPin] = useState('')
+  const [error, setError] = useState('')
+  const probar = async (p: string) => {
+    if (await pinCorrecto(p)) return onAbrir()
+    setError('PIN incorrecto. Prueba otra vez.')
+    setPin('')
+  }
+  const tecla = (k: string) => {
+    setError('')
+    if (k === 'del') return setPin(pin.slice(0, -1))
+    if (pin.length < 8) setPin(pin + k)
+  }
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-tinta px-6 text-center text-white">
+      <h1 className="text-[28px] font-extrabold tracking-tight">Nuestras cuentas</h1>
+      <p className="mt-1.5 text-sm text-[#b9cdd3]">Escribe vuestro PIN para entrar</p>
+      <div className="mt-6 flex h-6 items-center gap-3" aria-label={`${pin.length} cifras escritas`}>
+        {pin.length ? [...pin].map((_, i) => <i key={i} className="h-3.5 w-3.5 rounded-full bg-white" />) : <span className="text-sm text-[#8fb0b8]">· · · ·</span>}
+      </div>
+      <div className="mt-2 min-h-5 text-sm text-[#ff9a87]" role="alert">{error}</div>
+      <div className="mt-3 grid w-full max-w-[280px] grid-cols-3 gap-2.5">
+        {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].map((k) => (
+          <button key={k} aria-label={k === 'del' ? 'Borrar' : k === 'ok' ? 'Entrar' : k} className={`grid h-14 place-items-center rounded-2xl text-xl font-semibold ${k === 'ok' ? 'bg-sube' : 'bg-white/10'}`} onClick={() => (k === 'ok' ? pin && void probar(pin) : tecla(k))}>
+            {k === 'del' ? '⌫' : k === 'ok' ? 'Entrar' : k}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

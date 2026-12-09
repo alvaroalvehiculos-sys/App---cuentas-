@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import { cierreDeMes } from './lib/calc'
 import { configInicial } from './lib/config'
+import { cifrar, descifrar, estaCifrado } from './lib/seguro'
 import type { Config, Deuda, Mov } from './types'
 
 class Base extends Dexie {
@@ -41,7 +42,18 @@ export const borrarMov = (id: string) => db.movs.update(id, { borrado: true, mod
 export const guardarDeuda = (d: Omit<Deuda, 'id' | 'mod'> & { id?: string }) => db.deudas.put({ ...d, id: d.id ?? nuevoId(), mod: Date.now() })
 export const borrarDeuda = (id: string) => db.deudas.update(id, { borrado: true, mod: Date.now() })
 
-export async function exportar(): Promise<string> {
+export async function exportar(contrasena?: string): Promise<string> {
+  const claro = await exportarClaro()
+  return contrasena ? cifrar(claro, contrasena) : claro
+}
+/** Recupera una copia; si está cifrada pide la contraseña */
+export async function importarArchivo(texto: string): Promise<void> {
+  if (!estaCifrado(texto)) return importar(texto)
+  const c = window.prompt('Esta copia está protegida. Escribe su contraseña:')
+  if (c == null) throw new Error('No se ha recuperado nada')
+  await importar(await descifrar(texto, c))
+}
+async function exportarClaro(): Promise<string> {
   return JSON.stringify({ app: 'cuentas', version: 2, fecha: new Date().toISOString(), config: await leerConfig(), movs: await db.movs.toArray(), deudas: await db.deudas.toArray() })
 }
 export async function importar(json: string): Promise<void> {
