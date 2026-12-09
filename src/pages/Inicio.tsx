@@ -1,9 +1,10 @@
-import { CalendarCheck, SlidersHorizontal } from 'lucide-react'
+import { CalendarCheck, CloudAlert, CloudCheck, SlidersHorizontal } from 'lucide-react'
 import { useState } from 'react'
 import { FilaMov, Pildora, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, HojaForm, IconoCat, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
+import { useNube } from '../lib/nube'
 import { planDeudas, estadoDeudas, estadoIngresos, gastoCredito, gastoDeHoy, ordenDesc, planMes, presupuestos, saldoCuenta, tono } from '../lib/calc'
 import { aTexto, cap, eur, eurR, eurS, fechaCorta, fechaLarga, mesCorto, mesNombre, moverMes, num2, parseImporte } from '../lib/fmt'
 import type { Cuenta } from '../types'
@@ -14,6 +15,7 @@ export default function Inicio({ d, ui }: Props) {
   const plan = planMes(cfg, movs, hoy)
   const gHoy = gastoDeHoy(cfg, movs, hoy, plan)
   const [detalle, setDetalle] = useState(false)
+  const nube = useNube()
   const hora = new Date().getHours()
   const mes = plan.mes
   const nombreMes = mesNombre(mes)
@@ -73,6 +75,11 @@ export default function Inicio({ d, ui }: Props) {
           <div>
             <div className="text-[13px] font-medium text-[#b9d3dc]">{hora < 14 ? 'Buenos días' : hora < 21 ? 'Buenas tardes' : 'Buenas noches'} · {fechaLarga(hoy)}</div>
             <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight">Nuestras cuentas</h1>
+            {nube.conectada && (
+              <div className={`mt-1 flex items-center gap-1.5 text-[12px] font-semibold ${nube.error ? 'text-[#ffb4a6]' : 'text-[#8fd9c2]'}`} data-nube-inicio>
+                {nube.error ? <CloudAlert size={14} /> : <CloudCheck size={14} />}{nube.error ? 'Sin poner al día: se hará al volver la conexión' : 'Compartido y al día'}
+              </div>
+            )}
           </div>
           <button className="grid h-[42px] w-[42px] place-items-center rounded-[14px] bg-hero" onClick={() => ui.ir('ajustes')} aria-label="Ajustes"><SlidersHorizontal size={20} /></button>
         </div>
@@ -85,9 +92,9 @@ export default function Inicio({ d, ui }: Props) {
           <div className="num mt-0.5 text-[46px] font-extrabold leading-[1.05] tracking-tight" data-saldo>
             {partes ? <>{partes[0]}<small className="text-[26px] font-bold opacity-80">,{partes[1]} €</small></> : '—'}
           </div>
-          <div className="mt-1 text-xs text-[#9fc0c9]">
-            {partes ? `Partiendo de ${eur(cfg.saldoInicial!)} el ${fechaCorta(cfg.fechaInicial!)}` : 'Toca aquí para poner vuestro saldo de partida'}
-          </div>
+          {partes
+            ? <div className="mt-1 text-xs text-[#9fc0c9]">Partiendo de {eur(cfg.saldoInicial!)} el {fechaCorta(cfg.fechaInicial!)}</div>
+            : <div className="mt-2 inline-block rounded-full bg-sube px-4 py-2 text-[13px] font-bold text-white">Poner el saldo de hoy</div>}
         </button>
         {cfg.cuentas.length > 0 && (
           <div className="grid grid-cols-2 gap-2">
@@ -243,7 +250,11 @@ export default function Inicio({ d, ui }: Props) {
               ))}
             </div>
             <div className="text-[13px] leading-snug text-tinta2">Pagado <b className="text-tinta">{eurR(sig.pagado)}</b> de {eurR(sig.inicial)}{despues.length ? ' · siguiente: ' + despues.join(' y ') : ''}</div>
-            <div className="mt-1 text-[13px] text-tinta2">En total quedan <b className="text-tinta">{eurR(ds.queda)}</b> de deuda.</div>
+            <div className="mt-3 border-t border-linea pt-3">
+              <div className="flex items-baseline justify-between gap-2 text-[13px] text-tinta2"><span>Todas las deudas</span><b className="num text-tinta">{Math.round((ds.ini ? ds.pagado / ds.ini : 0) * 100)}% pagado</b></div>
+              <div className="mt-1.5"><Barra p={ds.ini ? ds.pagado / ds.ini : 0} color="#0d5c73" fondo="#d5dee3" alto={8} /></div>
+              <div className="mt-1.5 text-[13px] text-tinta2">Quedan <b className="text-tinta">{eurR(ds.queda)}</b> de {eurR(ds.ini)}{cfg.planTitulo ? <> · meta: {cfg.planTitulo.charAt(0).toLowerCase() + cfg.planTitulo.slice(1)}</> : ''}</div>
+            </div>
           </>
         ) : (
           <>

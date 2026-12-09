@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Config, Deuda, Mov } from '../types'
-import { planDeudas, cierreDeMes, estadoDeudas, estadoFijos, estadoIngresos, gastoDeHoy, planMes, saldoConjunta, saldoCuenta, tono } from './calc'
+import { planDeudas, cierreDeMes, estadoDeudas, estadoFijos, estadoIngresos, gastoDeHoy, planMes, saldoConjunta, saldoCuenta, tono, presupuestos } from './calc'
 import { configInicial } from './config'
 import { diaLargo, eur, moverMes, parseImporte } from './fmt'
 import { movimientosPegados } from './pegar'
@@ -94,6 +94,14 @@ describe('para gastar', () => {
     expect(h.g).toBe(20)
     expect(h.limite).toBe(20)
     expect(h.aviso).toBe('Casi al límite')
+  })
+  it('un mes puede tener su propio límite sin cambiar el de los demás', () => {
+    const c = cfg()
+    const compra = c.categorias.find((x) => x.n === 'Compra')!
+    compra.b = 400
+    compra.bm = { '2030-03': 100 }
+    expect(presupuestos(c, [], '2030-03').find((x) => x.c.n === 'Compra')!.b).toBe(100)
+    expect(presupuestos(c, [], '2030-04').find((x) => x.c.n === 'Compra')!.b).toBe(400)
   })
   it('sin meta usa el presupuesto del día a día y no deja gastar lo que no hay', () => {
     const c = cfg()

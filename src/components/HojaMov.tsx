@@ -1,4 +1,4 @@
-import { ChevronLeft, Delete } from 'lucide-react'
+import { ChevronDown, ChevronLeft, Delete } from 'lucide-react'
 import { useState } from 'react'
 import { type Props } from '../ctx'
 import { borrarMov, guardarMov } from '../db'
@@ -26,6 +26,14 @@ export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | nu
   const [deuda, setDeuda] = useState<string | null>(mov?.deuda ?? null)
   const [error, setError] = useState('')
   const [confirmar, setConfirmar] = useState(false)
+  const [verFijos, setVerFijos] = useState(false)
+
+  // Los fijos se marcan en Presupuesto: aquí van recogidos para que lo de cada día quede a mano
+  const cats = cfg.categorias.filter((c) => c.tipo === tipo)
+  const aMano = tipo === 'gasto' ? cats.filter((c) => !c.fx) : cats
+  const fijas = tipo === 'gasto' ? cats.filter((c) => c.fx) : []
+  // Conceptos que ya habéis escrito en esta categoría, el más reciente primero
+  const usados = cat ? [...new Set([...d.movs].filter((m) => m.categoria === cat && m.tipo === tipo && m.concepto && !m.fijo && !m.prev).sort((a, b) => b.creado.localeCompare(a.creado)).map((m) => m.concepto))].slice(0, 6) : []
 
   const pagos = [
     { valor: 'conjunta', texto: 'Conjunta' },
@@ -69,13 +77,18 @@ export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | nu
         <div>
           <div className="flex"><Segmentos etiqueta="Tipo" valor={tipo} onCambio={setTipo} opciones={[{ valor: 'gasto', texto: 'Gasto' }, { valor: 'ingreso', texto: 'Ingreso' }]} /></div>
           <div className="mt-3.5 grid grid-cols-4 gap-2.5">
-            {cfg.categorias.filter((c) => c.tipo === tipo).map((c) => (
+            {[...aMano, ...(verFijos || !aMano.length ? fijas : [])].map((c) => (
               <button key={c.n} className="flex min-h-[94px] flex-col items-center gap-1.5 rounded-2xl bg-white px-1 pb-2.5 pt-3 text-center text-[11.5px] font-semibold leading-tight text-tinta2 active:scale-[0.97]" onClick={() => { setCat(c.n); setPaso(2) }}>
                 <IconoCat cfg={cfg} cat={c.n} t={44} />
                 <span>{c.n}</span>
               </button>
             ))}
           </div>
+          {fijas.length > 0 && aMano.length > 0 && (
+            <button className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-2xl py-3 text-[13px] font-bold text-tinta2" onClick={() => setVerFijos(!verFijos)} aria-expanded={verFijos}>
+              {verFijos ? 'Ocultar los gastos fijos' : 'Ver también los gastos fijos (alquiler, recibos…)'}<ChevronDown size={16} className={verFijos ? 'rotate-180' : ''} />
+            </button>
+          )}
         </div>
       ) : (
         <div className="flex flex-1 flex-col">
@@ -89,6 +102,13 @@ export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | nu
             {tipo === 'ingreso' && imp ? '+' : ''}{mostrado}<small className="ml-1 text-[28px] font-bold text-apagado">€</small>
           </div>
           <input className="campo" placeholder="Concepto (opcional): súper, gasolinera…" maxLength={120} value={concepto} onChange={(e) => setConcepto(e.target.value)} />
+          {usados.length > 0 && !mov && (
+            <div className="-mx-1 mt-2 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]" data-usados>
+              {usados.map((u) => (
+                <button key={u} className={`flex-none whitespace-nowrap rounded-full border px-3 py-1.5 text-[13px] font-semibold ${concepto === u ? 'border-tinta bg-tinta text-white' : 'border-linea bg-white text-tinta2'}`} onClick={() => setConcepto(concepto === u ? '' : u)}>{u}</button>
+              ))}
+            </div>
+          )}
           <Fila etiqueta="Fecha">
             <div className="relative flex flex-1">
               <Segmentos etiqueta="Fecha" valor={cual} onCambio={(v) => v !== 'otra' && setFecha(v === 'hoy' ? hoy : moverDia(hoy, -1))} opciones={[{ valor: 'hoy', texto: 'Hoy' }, { valor: 'ayer', texto: 'Ayer' }, { valor: 'otra', texto: cual === 'otra' ? fechaCorta(fecha) : 'Otro día' }]} />

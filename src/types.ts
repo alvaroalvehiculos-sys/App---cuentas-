@@ -47,6 +47,8 @@ export interface Categoria {
   c: string
   /** presupuesto mensual */
   b?: number
+  /** presupuesto distinto en meses concretos (clave: 2026-12) */
+  bm?: Record<string, number>
   /** día a día */
   d?: boolean
   /** categoría de gastos fijos */

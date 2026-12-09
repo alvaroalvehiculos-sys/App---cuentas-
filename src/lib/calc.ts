@@ -114,13 +114,15 @@ export function estadoDeudas(deudas: Deuda[], movs: Mov[], hoy: string) {
 export type EstadoDeuda = ReturnType<typeof estadoDeudas>['lista'][number]
 
 // ---------- Presupuesto por categoría ----------
+/** Presupuesto de una categoría en un mes: el de ese mes si lo tiene, o el de siempre */
+export const presuDe = (c: Categoria, k: string) => c.bm?.[k] ?? c.b ?? 0
 export function presupuestos(cfg: Config, movs: Mov[], k: string) {
   const gastos = delMes(movs, k).filter((m) => m.tipo === 'gasto')
   return cfg.categorias
     .filter((c) => c.tipo === 'gasto' && !c.fx)
     .map((c) => {
       const sp = gastos.reduce((a, m) => a + (m.categoria === c.n ? m.importe : 0), 0)
-      const b = c.b ?? 0
+      const b = presuDe(c, k)
       return { c, sp, b, p: b ? sp / b : 0 }
     })
 }
@@ -148,7 +150,7 @@ export function planMes(cfg: Config, movs: Mov[], hoy: string) {
   const adelantados = movs.reduce((a, m) => a + (m.tipo === 'gasto' && m.fijo && esConj(m.pago) && mesDe(m.fecha) > mes && desde(m) ? m.importe : 0), 0)
 
   const diario = cfg.categorias.filter((c) => c.tipo === 'gasto' && c.d)
-  const presu = diario.reduce((a, c) => a + (c.b ?? 0), 0)
+  const presu = diario.reduce((a, c) => a + presuDe(c, mes), 0)
   const nombres = new Set(diario.map((c) => c.n))
   const gastado = cm.reduce((a, m) => a + (m.tipo === 'gasto' && nombres.has(m.categoria) ? m.importe : 0), 0)
   const pct = presu ? gastado / presu : 0

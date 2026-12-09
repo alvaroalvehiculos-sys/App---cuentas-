@@ -30,6 +30,14 @@ export default function Resumen({ d, ui }: Props) {
   const R = 54, C = 2 * Math.PI * R
   let off = 0
 
+  // Gastos de cada uno, y cómo va el mes frente al anterior a estas mismas alturas
+  const porQuien = cfg.personas.map((p) => ({ p, v: delMes(movs, k).reduce((a, m) => a + (m.tipo === 'gasto' && !m.fijo && m.quien === p ? m.importe : 0), 0) }))
+  const totalQuien = porQuien.reduce((a, x) => a + x.v, 0)
+  const esEsteMes = k === ui.hoy.slice(0, 7)
+  const dia = esEsteMes ? ui.hoy.slice(8) : '31'
+  const variable = (mes: string, hasta: string) => delMes(movs, mes).reduce((a, m) => a + (m.tipo === 'gasto' && !m.fijo && !catDe(cfg, m.categoria).fx && !catDe(cfg, m.categoria).rol && m.fecha.slice(8) <= hasta ? m.importe : 0), 0)
+  const ahora = variable(k, dia), antes = variable(moverMes(k, -1), dia)
+
   const meses = [5, 4, 3, 2, 1, 0].map((i) => moverMes(k, -i))
   const datos = meses.map((m) => ({ m, i: suma(delMes(movs, m), 'ingreso'), g: suma(delMes(movs, m), 'gasto') }))
   const max = Math.max(...datos.map((x) => Math.max(x.i, x.g)), 0)
@@ -65,6 +73,29 @@ export default function Resumen({ d, ui }: Props) {
           </div>
         )}
       </div>
+      {antes > 0 && ahora > 0 && (
+        <div className="tarjeta" data-compara>
+          <TituloTarjeta>Frente a {mesLargo(moverMes(k, -1)).split(' ')[0]}</TituloTarjeta>
+          <p className="text-[15px] leading-snug text-tinta2">
+            En el día a día lleváis <b className="num text-tinta">{eurR(ahora)}</b>{esEsteMes ? ' a día ' + Number(dia) : ''}. {mesLargo(moverMes(k, -1)).split(' ')[0].replace(/^./, (c) => c.toUpperCase())} {esEsteMes ? 'a estas alturas iba' : 'fueron'} <b className="num text-tinta">{eurR(antes)}</b>:{' '}
+            <b className={ahora <= antes ? 'text-sube' : 'text-baja'}>{ahora <= antes ? eurR(antes - ahora) + ' menos' : eurR(ahora - antes) + ' más'}</b>.
+          </p>
+        </div>
+      )}
+      {cfg.personas.length > 1 && totalQuien > 0 && (
+        <div className="tarjeta" data-quien>
+          <TituloTarjeta>Quién lo ha apuntado</TituloTarjeta>
+          <div className="flex h-3 overflow-hidden rounded-full bg-fondo">
+            {porQuien.map((x, i) => <i key={x.p} style={{ width: `${(x.v / totalQuien) * 100}%`, background: i ? '#e07a1f' : '#0d5c73' }} />)}
+          </div>
+          <div className="mt-2.5 flex flex-col gap-1.5">
+            {porQuien.map((x, i) => (
+              <div key={x.p} className="flex items-center gap-2 text-sm"><i className="h-2.5 w-2.5 flex-none rounded-[3px]" style={{ background: i ? '#e07a1f' : '#0d5c73' }} /><span className="flex-1 text-tinta2">{x.p}</span><b className="num">{eurR(x.v)}</b><span className="num w-10 text-right text-apagado">{Math.round((x.v / totalQuien) * 100)}%</span></div>
+            ))}
+          </div>
+          <p className="nota mt-2">Sin contar los gastos fijos.</p>
+        </div>
+      )}
       <div className="tarjeta">
         <TituloTarjeta>Últimos 6 meses</TituloTarjeta>
         {!max ? <Vacio>Cuando apuntéis movimientos veréis aquí la evolución.</Vacio> : (
