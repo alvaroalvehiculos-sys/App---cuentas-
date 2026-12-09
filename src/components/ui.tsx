@@ -1,7 +1,34 @@
+import {
+  Baby, Briefcase, Building2, Bus, CalendarCheck, Car, CarFront, Cat, Coins, Dog, Dumbbell, Fuel, Gift, GraduationCap, HandHeart, Handshake, HeartPulse, House,
+  Landmark, PiggyBank, Pill, Plane, Receipt, Shapes, ShieldCheck, Shirt, ShoppingCart, Smartphone, Sparkles, Tv, Undo2, Utensils, Wifi, Zap, X, type LucideIcon,
+} from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { catDe } from '../lib/config'
+import type { Config } from '../types'
+
+export const ICONOS: Record<string, LucideIcon> = {
+  'shopping-cart': ShoppingCart, fuel: Fuel, utensils: Utensils, shirt: Shirt, dog: Dog, cat: Cat, baby: Baby, 'heart-pulse': HeartPulse, pill: Pill, gift: Gift,
+  handshake: Handshake, shapes: Shapes, 'building-2': Building2, house: House, car: Car, bus: Bus, plane: Plane, zap: Zap, wifi: Wifi, sparkles: Sparkles, dumbbell: Dumbbell,
+  'shield-check': ShieldCheck, receipt: Receipt, tv: Tv, landmark: Landmark, smartphone: Smartphone, 'piggy-bank': PiggyBank, 'graduation-cap': GraduationCap,
+  briefcase: Briefcase, 'car-front': CarFront, 'hand-heart': HandHeart, 'undo-2': Undo2, coins: Coins, 'calendar-check': CalendarCheck,
+}
+
+export function Icono(props: { ic: string; c: string; t?: number }) {
+  const I = ICONOS[props.ic] ?? Shapes
+  const t = props.t ?? 42
+  return (
+    <span className="grid flex-none place-items-center rounded-[14px]" style={{ width: t, height: t, background: props.c + '1f', color: props.c }}>
+      <I size={Math.round(t * 0.48)} strokeWidth={2} />
+    </span>
+  )
+}
+export function IconoCat(props: { cfg: Config; cat: string; t?: number }) {
+  const c = catDe(props.cfg, props.cat)
+  return <Icono ic={c.ic} c={c.c} t={props.t} />
+}
 
 /** Hoja inferior modal */
-export function Hoja(props: { titulo: string; onCerrar: () => void; children: ReactNode }) {
+export function Hoja(props: { titulo: string; onCerrar: () => void; children: ReactNode; alta?: boolean }) {
   useEffect(() => {
     const previo = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -10,16 +37,17 @@ export function Hoja(props: { titulo: string; onCerrar: () => void; children: Re
     }
   }, [])
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/50" onClick={props.onCerrar}>
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-tinta/35" onClick={props.onCerrar}>
       <div
         role="dialog"
         aria-label={props.titulo}
-        className="animar-subir max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] dark:bg-neutral-900"
+        className={`animar-subir flex w-full max-w-[560px] flex-col overflow-y-auto rounded-t-[26px] bg-fondo px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] ${props.alta ? 'h-[calc(100dvh-env(safe-area-inset-top)-24px)]' : 'max-h-[92dvh]'}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex items-start justify-between gap-3">
-          <h2 className="text-lg font-bold leading-snug">{props.titulo}</h2>
-          <button className="btn-suave !min-h-9 !px-3" onClick={props.onCerrar} aria-label="Cerrar">✕</button>
+        <div className="sticky top-0 z-10 flex items-center gap-2.5 bg-fondo pb-2.5 pt-3.5">
+          <span className="w-[38px]" />
+          <h3 className="flex-1 text-center text-[17px] font-bold">{props.titulo}</h3>
+          <button className="grid h-[38px] w-[38px] place-items-center rounded-xl bg-white" onClick={props.onCerrar} aria-label="Cerrar"><X size={20} /></button>
         </div>
         {props.children}
       </div>
@@ -27,47 +55,9 @@ export function Hoja(props: { titulo: string; onCerrar: () => void; children: Re
   )
 }
 
-/** Campo numérico que admite estados intermedios (vacío, coma decimal) */
-export function CampoNumero(props: {
-  valor: number | undefined
-  onCambio: (n: number | undefined) => void
-  placeholder?: string
-  min?: number
-  max?: number
-  id?: string
-  className?: string
-}) {
-  const [texto, setTexto] = useState(props.valor == null ? '' : String(props.valor))
-  useEffect(() => {
-    const actual = texto === '' ? undefined : Number(texto.replace(',', '.'))
-    if (actual !== props.valor) setTexto(props.valor == null ? '' : String(props.valor))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.valor])
-  return (
-    <input
-      id={props.id}
-      className={props.className ?? 'campo'}
-      inputMode="decimal"
-      placeholder={props.placeholder}
-      value={texto}
-      onChange={(e) => {
-        const t = e.target.value
-        if (!/^\d*[.,]?\d*$/.test(t)) return
-        setTexto(t)
-        if (t === '' || t === '.' || t === ',') return props.onCambio(undefined)
-        let n = Number(t.replace(',', '.'))
-        if (props.max != null) n = Math.min(props.max, n)
-        if (props.min != null && n < props.min) return props.onCambio(undefined)
-        props.onCambio(n)
-      }}
-    />
-  )
-}
-
 export function avisar(texto: string) {
   window.dispatchEvent(new CustomEvent('aviso', { detail: texto }))
 }
-
 export function Avisos() {
   const [texto, setTexto] = useState<string | null>(null)
   useEffect(() => {
@@ -75,7 +65,7 @@ export function Avisos() {
     const oir = (e: Event) => {
       setTexto((e as CustomEvent<string>).detail)
       clearTimeout(id)
-      id = setTimeout(() => setTexto(null), 2200)
+      id = setTimeout(() => setTexto(null), 2400)
     }
     window.addEventListener('aviso', oir)
     return () => {
@@ -85,35 +75,132 @@ export function Avisos() {
   }, [])
   if (!texto) return null
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4" role="status">
-      <div className="animar-subir rounded-full bg-stone-900 px-4 py-2 text-sm font-medium text-white shadow-lg dark:bg-stone-100 dark:text-stone-900">
-        {texto}
-      </div>
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+160px)] z-50 flex justify-center px-4" role="status">
+      <div className="animar-subir rounded-2xl bg-tinta px-4 py-2.5 text-center text-sm font-semibold text-white shadow-lg">✓ {texto}</div>
     </div>
   )
 }
 
-
-export function Segmentos<T extends string>(props: {
-  opciones: { valor: T; texto: string }[]
-  valor: T
-  onCambio: (v: T) => void
-  etiqueta: string
-}) {
+export function Segmentos<T extends string>(props: { opciones: { valor: T; texto: string }[]; valor: T; onCambio: (v: T) => void; etiqueta: string; columnas?: number }) {
   return (
-    <div className="flex rounded-xl bg-stone-200/70 p-1 dark:bg-neutral-800" role="group" aria-label={props.etiqueta}>
+    <div
+      className="grid flex-1 gap-1 rounded-[14px] bg-[#e3eaec] p-1"
+      style={{ gridTemplateColumns: `repeat(${props.columnas ?? props.opciones.length}, minmax(0, 1fr))` }}
+      role="group"
+      aria-label={props.etiqueta}
+    >
       {props.opciones.map((o) => (
         <button
           key={o.valor}
           aria-pressed={o.valor === props.valor}
           onClick={() => props.onCambio(o.valor)}
-          className={`min-h-9 flex-1 rounded-lg px-2 text-sm font-medium transition ${
-            o.valor === props.valor ? 'bg-white shadow-sm dark:bg-neutral-600' : 'tenue'
-          }`}
+          className={`min-h-9 truncate rounded-[11px] px-1.5 text-[13.5px] font-semibold ${o.valor === props.valor ? 'bg-white text-tinta shadow-sm' : 'text-tinta2'}`}
         >
           {o.texto}
         </button>
       ))}
     </div>
+  )
+}
+
+export function Vacio(props: { children: ReactNode }) {
+  return <div className="px-2 py-6 text-center text-sm leading-normal text-apagado">{props.children}</div>
+}
+
+export function Barra(props: { p: number; color: string; fondo?: string; alto?: number; minimo?: boolean }) {
+  const ancho = Math.max(props.minimo && props.p > 0 ? 3 : 0, Math.min(100, props.p * 100))
+  return (
+    <div className="overflow-hidden rounded-md" style={{ height: props.alto ?? 8, background: props.fondo ?? '#eef3f4' }}>
+      <i className="block h-full rounded-md" style={{ width: ancho + '%', background: props.color }} />
+    </div>
+  )
+}
+
+// ---------- Formulario genérico en una hoja ----------
+export interface CampoDef {
+  k: string
+  etiqueta: string
+  tipo: 'texto' | 'importe' | 'mes' | 'fecha' | 'check' | 'select' | 'area'
+  opciones?: { v: string; t: string }[]
+  ayuda?: string
+}
+export type Valores = Record<string, string | boolean>
+
+export function HojaForm(props: {
+  titulo: string
+  intro?: ReactNode
+  campos: CampoDef[]
+  inicial: Valores
+  textoGuardar?: string
+  onGuardar: (v: Valores) => string | void | Promise<string | void>
+  onBorrar?: () => void | Promise<void>
+  textoBorrar?: string
+  /** Botón secundario que no cierra la hoja (por ejemplo, abrir otra) */
+  secundario?: { texto: string; accion: () => void }
+  onCerrar: () => void
+}) {
+  const [v, setV] = useState<Valores>(props.inicial)
+  const [error, setError] = useState('')
+  const [confirmar, setConfirmar] = useState(false)
+  const pon = (k: string, x: string | boolean) => setV((a) => ({ ...a, [k]: x }))
+  return (
+    <Hoja titulo={props.titulo} onCerrar={props.onCerrar}>
+      <div className="flex flex-col gap-3">
+        {props.intro && <p className="nota">{props.intro}</p>}
+        {props.campos.map((c) =>
+          c.tipo === 'check' ? (
+            <label key={c.k} className="flex items-center gap-2.5 px-0.5 text-sm text-tinta2">
+              <input type="checkbox" className="h-5 w-5 accent-sube" checked={!!v[c.k]} onChange={(e) => pon(c.k, e.target.checked)} />
+              {c.etiqueta}
+            </label>
+          ) : (
+            <div key={c.k}>
+              <label className="etiqueta" htmlFor={'f-' + c.k}>{c.etiqueta}</label>
+              {c.tipo === 'select' ? (
+                <select id={'f-' + c.k} className="campo" value={String(v[c.k] ?? '')} onChange={(e) => pon(c.k, e.target.value)}>
+                  {c.opciones!.map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
+                </select>
+              ) : c.tipo === 'area' ? (
+                <textarea id={'f-' + c.k} className="campo py-3" rows={7} value={String(v[c.k] ?? '')} onChange={(e) => pon(c.k, e.target.value)} />
+              ) : (
+                <input
+                  id={'f-' + c.k}
+                  className="campo num"
+                  type={c.tipo === 'mes' ? 'month' : c.tipo === 'fecha' ? 'date' : 'text'}
+                  inputMode={c.tipo === 'importe' ? 'decimal' : undefined}
+                  value={String(v[c.k] ?? '')}
+                  onChange={(e) => pon(c.k, e.target.value)}
+                />
+              )}
+              {c.ayuda && <p className="nota mt-1">{c.ayuda}</p>}
+            </div>
+          ),
+        )}
+        <div className="min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
+        <button
+          className="btn-oscuro"
+          onClick={async () => {
+            const e = await props.onGuardar(v)
+            if (e) setError(e)
+            else props.onCerrar()
+          }}
+        >
+          {props.textoGuardar ?? 'Guardar'}
+        </button>
+        {props.secundario && <button className="btn-claro" onClick={props.secundario.accion}>{props.secundario.texto}</button>}
+        {props.onBorrar && (
+          <button
+            className="btn-peligro"
+            onClick={async () => {
+              if (!confirmar) return setConfirmar(true)
+              await props.onBorrar!()
+              props.onCerrar()
+            }}
+          >
+            {confirmar ? 'Toca otra vez para confirmar' : props.textoBorrar ?? 'Eliminar'}
+          </button>
+        )}
+      </div>
+    </Hoja>
   )
 }

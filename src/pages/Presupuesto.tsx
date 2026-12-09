@@ -1,0 +1,232 @@
+import { Plus } from 'lucide-react'
+import { BarraMes, Cabecera, Etiqueta, Hecho, Pildora, TituloTarjeta } from '../components/filas'
+import { avisar, Barra, HojaForm, IconoCat, Vacio, type Valores } from '../components/ui'
+import { quienUltimo, type Props } from '../ctx'
+import { cambiarConfig, guardarMov, nuevoId } from '../db'
+import { delMes, estadoFijos, estadoIngresos, fechaDePago, presupuestos, suma, tono } from '../lib/calc'
+import { aTexto, eur, eurR, eurS, fechaCorta, mesNombre, parseImporte } from '../lib/fmt'
+import type { Categoria, Fijo, IngresoPrevisto } from '../types'
+
+export default function Presupuesto({ d, ui }: Props) {
+  const { cfg, movs } = d
+  const k = ui.mesVista
+  const ing = estadoIngresos(cfg, movs, k)
+  const fx = estadoFijos(cfg, movs, k)
+  const pres = presupuestos(cfg, movs, k).filter((x) => x.b > 0 || x.sp > 0).sort((a, b) => Number(b.b > 0) - Number(a.b > 0) || b.p - a.p || b.sp - a.sp)
+  const gastado = suma(delMes(movs, k), 'gasto')
+  const previsto = fx.total + pres.reduce((a, x) => a + x.b, 0)
+  const tp = previsto ? gastado / previsto : 0
+  const fecha = fechaDePago(k, ui.hoy)
+  const catsFijas = cfg.categorias.filter((c) => c.tipo === 'gasto' && c.fx)
+  const catsIng = cfg.categorias.filter((c) => c.tipo === 'ingreso')
+
+  const pagarFijo = async (i: Fijo, importe: number, noSaldo: boolean) => {
+    await guardarMov({ fecha, tipo: 'gasto', importe, categoria: i.cat, concepto: i.n, quien: quienUltimo(d), pago: 'conjunta', fijo: i.id, noSaldo }, cfg)
+    avisar(i.n + (noSaldo ? ' marcado como ya pagado' : ' pagado: ' + eur(importe)))
+  }
+  const hojaPagarFijo = (i: Fijo) =>
+    ui.hoja(
+      <HojaForm
+        titulo={i.n}
+        intro={`${i.sub || i.cat}. Gasto fijo de ${eur(i.a)} al mes.`}
+        campos={[
+          { k: 'a', etiqueta: 'Importe de este mes (€)', tipo: 'importe' },
+          { k: 'siempre', etiqueta: 'Usar este importe todos los meses', tipo: 'check' },
+          { k: 'ya', etiqueta: 'Ya estaba pagado antes de empezar (no cambia el saldo)', tipo: 'check' },
+        ]}
+        inicial={{ a: aTexto(i.a), siempre: false, ya: false }}
+        textoGuardar="Apuntar pago"
+        onGuardar={async (v) => {
+          const a = parseImporte(v.a)
+          if (!(a > 0)) return 'Escribe el importe en euros.'
+          if (v.siempre && a !== i.a) await cambiarConfig((c) => ({ fijos: c.fijos.map((f) => (f.id === i.id ? { ...f, a } : f)) }))
+          await pagarFijo(i, a, !!v.ya)
+        }}
+        secundario={{ texto: 'Cambiar o quitar este fijo', accion: () => hojaFijo(i) }}
+        onCerrar={ui.cerrar}
+      />,
+    )
+  const hojaFijo = (i?: Fijo) =>
+    ui.hoja(
+      <HojaForm
+        key={'fijo' + (i?.id ?? '')}
+        titulo={i ? 'Cambiar gasto fijo' : 'Nuevo gasto fijo'}
+        campos={[
+          { k: 'n', etiqueta: 'Nombre', tipo: 'texto' },
+          { k: 'a', etiqueta: 'Importe al mes (€)', tipo: 'importe' },
+          { k: 'cat', etiqueta: 'Categoría', tipo: 'select', opciones: catsFijas.map((c) => ({ v: c.n, t: c.n })) },
+          { k: 'sub', etiqueta: 'Nota (opcional)', tipo: 'texto' },
+          { k: 'desde', etiqueta: 'Primer mes (vacío = ya se paga)', tipo: 'mes' },
+          { k: 'hasta', etiqueta: 'Último mes (vacío = sin fin)', tipo: 'mes' },
+          ...(cfg.diaCierre ? [{ k: 'sig', etiqueta: `Si se cobra del día ${cfg.diaCierre} en adelante, cuenta para el mes siguiente`, tipo: 'check' as const }] : []),
+        ]}
+        inicial={{ n: i?.n ?? '', a: aTexto(i?.a), cat: i?.cat ?? catsFijas[0]?.n ?? '', sub: i?.sub ?? '', desde: i?.desde ?? '', hasta: i?.hasta ?? '', sig: !!i?.sig }}
+        onGuardar={async (v) => {
+          const a = parseImporte(v.a), n = String(v.n).trim()
+          if (!n) return 'Ponle un nombre.'
+          if (!(a > 0)) return 'Escribe el importe en euros.'
+          const f: Fijo = { id: i?.id ?? nuevoId(), n, a, cat: String(v.cat), sub: String(v.sub).trim() || undefined, desde: String(v.desde) || undefined, hasta: String(v.hasta) || undefined, sig: !!v.sig || undefined }
+          await cambiarConfig((c) => ({ fijos: i ? c.fijos.map((x) => (x.id === i.id ? f : x)) : [...c.fijos, f] }))
+          avisar('Gasto fijo guardado')
+        }}
+        onBorrar={i ? async () => { await cambiarConfig((c) => ({ fijos: c.fijos.filter((x) => x.id !== i.id) })); avisar('Gasto fijo quitado') } : undefined}
+        textoBorrar="Quitar este gasto fijo"
+        onCerrar={ui.cerrar}
+      />,
+    )
+  const hojaCobrar = (i: IngresoPrevisto) =>
+    ui.hoja(
+      <HojaForm
+        titulo={i.n}
+        intro={i.sub}
+        campos={[
+          { k: 'a', etiqueta: 'Importe que ha entrado (€)', tipo: 'importe' },
+          { k: 'ya', etiqueta: 'Ya estaba cobrado antes de empezar (no cambia el saldo)', tipo: 'check' },
+        ]}
+        inicial={{ a: aTexto(i.a), ya: false }}
+        textoGuardar="Apuntar cobro"
+        onGuardar={async (v) => {
+          const a = parseImporte(v.a)
+          if (!(a > 0)) return 'Escribe el importe en euros.'
+          await guardarMov({ fecha, tipo: 'ingreso', importe: a, categoria: i.cat, concepto: i.n, quien: i.quien || quienUltimo(d), pago: 'conjunta', prev: i.id, noSaldo: !!v.ya }, cfg)
+          avisar(i.n + (v.ya ? ' marcado como ya cobrado' : ' cobrado: ' + eur(a)))
+        }}
+        secundario={{ texto: 'Cambiar o quitar este ingreso previsto', accion: () => hojaIngreso(cfg.ingresos.find((x) => x.id === i.id)) }}
+        onCerrar={ui.cerrar}
+      />,
+    )
+  const hojaIngreso = (i?: IngresoPrevisto) =>
+    ui.hoja(
+      <HojaForm
+        key={'ing' + (i?.id ?? '')}
+        titulo={i ? 'Cambiar ingreso previsto' : 'Nuevo ingreso previsto'}
+        campos={[
+          { k: 'n', etiqueta: 'Nombre', tipo: 'texto' },
+          { k: 'a', etiqueta: 'Importe al mes (€)', tipo: 'importe' },
+          { k: 'cat', etiqueta: 'Categoría', tipo: 'select', opciones: catsIng.map((c) => ({ v: c.n, t: c.n })) },
+          { k: 'quien', etiqueta: 'De quién', tipo: 'select', opciones: [{ v: '', t: 'De los dos' }, ...cfg.personas.map((p) => ({ v: p, t: p }))] },
+          { k: 'sub', etiqueta: 'Nota (opcional)', tipo: 'texto' },
+          { k: 'multi', etiqueta: 'Entra en varios pagos sueltos durante el mes', tipo: 'check' },
+          { k: 'desde', etiqueta: 'Primer mes (vacío = ya entra)', tipo: 'mes' },
+          { k: 'hasta', etiqueta: 'Último mes (vacío = sin fin)', tipo: 'mes' },
+        ]}
+        inicial={{ n: i?.n ?? '', a: aTexto(i?.a), cat: i?.cat ?? catsIng[0]?.n ?? '', quien: i?.quien ?? '', sub: i?.sub ?? '', multi: !!i?.multi, desde: i?.desde ?? '', hasta: i?.hasta ?? '' }}
+        onGuardar={async (v: Valores) => {
+          const a = parseImporte(v.a), n = String(v.n).trim()
+          if (!n) return 'Ponle un nombre.'
+          if (!(a >= 0)) return 'Escribe el importe en euros.'
+          const f: IngresoPrevisto = { ...(i ?? {}), id: i?.id ?? nuevoId(), n, a, cat: String(v.cat), quien: String(v.quien) || undefined, sub: String(v.sub).trim() || undefined, multi: !!v.multi || undefined, desde: String(v.desde) || undefined, hasta: String(v.hasta) || undefined }
+          await cambiarConfig((c) => ({ ingresos: i ? c.ingresos.map((x) => (x.id === i.id ? f : x)) : [...c.ingresos, f] }))
+          avisar('Ingreso previsto guardado')
+        }}
+        onBorrar={i ? async () => { await cambiarConfig((c) => ({ ingresos: c.ingresos.filter((x) => x.id !== i.id) })); avisar('Ingreso previsto quitado') } : undefined}
+        textoBorrar="Quitar este ingreso previsto"
+        onCerrar={ui.cerrar}
+      />,
+    )
+  const hojaPresupuesto = (c: Categoria) =>
+    ui.hoja(
+      <HojaForm
+        titulo={c.n}
+        intro={`¿Cuánto queréis gastar como máximo al mes en ${c.n.toLowerCase()}? Pon 0 si no queréis límite.`}
+        campos={[{ k: 'b', etiqueta: 'Presupuesto mensual (€)', tipo: 'importe' }]}
+        inicial={{ b: aTexto(c.b ?? 0) }}
+        onGuardar={async (v) => {
+          const b = parseImporte(v.b)
+          if (!(b >= 0)) return 'Escribe una cantidad en euros.'
+          await cambiarConfig((k2) => ({ categorias: k2.categorias.map((x) => (x.n === c.n && x.tipo === 'gasto' ? { ...x, b } : x)) }))
+          avisar(`Presupuesto de ${c.n.toLowerCase()} guardado`)
+        }}
+        onCerrar={ui.cerrar}
+      />,
+    )
+  const sinPresu = cfg.categorias.filter((c) => c.tipo === 'gasto' && !c.fx && !c.rol && !pres.some((x) => x.c.n === c.n))
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <Cabecera sobre="Lo previsto frente a lo gastado" titulo="Presupuesto" />
+      <BarraMes ui={ui} />
+      <div className="tarjeta">
+        <TituloTarjeta derecha={<Pildora tono={tp > 1.005 ? 'mal' : 'bien'}>{Math.round(tp * 100)}% gastado</Pildora>}>Total del mes</TituloTarjeta>
+        <div className="flex items-baseline justify-between gap-2">
+          <div className="num text-[28px] font-extrabold tracking-tight">{eurS(gastado)}</div>
+          <div className="num text-sm font-semibold text-apagado">de {eurR(previsto)}</div>
+        </div>
+        <div className="mt-2.5"><Barra p={tp} color={tp > 1.005 ? '#e0533d' : '#0f9f77'} alto={10} /></div>
+        <div className="nota pt-2">{previsto - gastado >= 0 ? `Quedan ${eurR(previsto - gastado)} del presupuesto de ${mesNombre(k)}.` : `Este mes vais ${eurR(gastado - previsto)} por encima de lo previsto.`}</div>
+      </div>
+
+      <div className="tarjeta" data-ingresos>
+        <TituloTarjeta derecha={ing.n > 0 && <Pildora tono={ing.pend > 0 ? 'ojo' : 'bien'}>{ing.hechos} de {ing.n} cobrados</Pildora>}>Ingresos previstos</TituloTarjeta>
+        {ing.filas.length > 0 && <div className="nota pb-1">{ing.pend > 0 ? `Faltan por entrar unos ${eurR(ing.pend)} de ${eurR(ing.total)}.` : `Todo cobrado: ${eurR(ing.total)}.`}</div>}
+        {!ing.filas.length && <Vacio>Apuntad aquí lo que entra cada mes (nóminas, ayudas…) para marcarlo como cobrado con un toque.</Vacio>}
+        {ing.filas.map((r) => {
+          const i = r.i, cero = i.a === 0
+          const sub = i.multi ? `Cobrado ${eur(r.cobrado)} de ${eur(i.a)} · entran sueltos` : r.m ? (r.m.noSaldo ? 'Ya estaba cobrado' : 'Cobrado el ' + fechaCorta(r.m.fecha)) + (Math.abs(r.m.importe - i.a) > 0.009 ? ' · ' + eur(r.m.importe) : '') : i.sub || i.cat
+          return (
+            <div key={i.id} className="flex cursor-pointer items-center gap-3 border-linea py-2.5 [&+&]:border-t" onClick={() => (r.m ? ui.mov(r.m) : i.multi ? ui.mov(null, { tipo: 'ingreso', cat: i.cat }) : hojaCobrar(i))}>
+              <IconoCat cfg={cfg} cat={i.cat} />
+              <div className="min-w-0 flex-1"><div className={`truncate text-[15px] font-semibold ${r.hecho ? 'text-apagado' : ''}`}>{i.n}</div><div className="mt-0.5 text-xs text-apagado">{sub}</div></div>
+              <div className="flex flex-none flex-col items-end gap-1">
+                <div className={`num whitespace-nowrap text-[15px] font-bold ${r.hecho ? 'text-apagado' : 'text-sube'}`}>{cero ? '0 €' : '+' + eurR(i.a)}</div>
+                {i.multi ? (r.hecho ? <Hecho>Completo</Hecho> : <BotonFila verde>Apuntar</BotonFila>) : cero ? <Etiqueta>No entra</Etiqueta> : r.m ? <Hecho>Cobrado</Hecho> : <BotonFila verde>Marcar cobrado</BotonFila>}
+              </div>
+            </div>
+          )
+        })}
+        <button className="btn-gris mt-2 !min-h-11" onClick={() => hojaIngreso()}><Plus size={18} />Añadir ingreso previsto</button>
+      </div>
+
+      <div className="tarjeta" data-fijos>
+        <TituloTarjeta derecha={fx.filas.length > 0 && <Pildora tono={fx.pend > 0 ? 'ojo' : 'bien'}>{fx.pagados} de {fx.filas.length} pagados</Pildora>}>Gastos fijos</TituloTarjeta>
+        {fx.filas.length > 0 && <>
+          <Barra p={fx.total ? (fx.total - fx.pend) / fx.total : 0} color={tono(0).fill} fondo={tono(0).track} />
+          <div className="nota pb-1 pt-2">{fx.pend > 0 ? `Faltan ${eur(fx.pend)} de ${eur(fx.total)} por pagar.` : `Todos pagados: ${eur(fx.total)}.`}</div>
+        </>}
+        {!fx.filas.length && <Vacio>Apuntad aquí lo que se paga todos los meses (alquiler, luz, seguros…).</Vacio>}
+        {[...fx.filas].sort((a, b) => Number(!!a.m) - Number(!!b.m) || b.i.a - a.i.a).map((r) => (
+          <div key={r.i.id} className="flex cursor-pointer items-center gap-3 border-linea py-2.5 [&+&]:border-t" onClick={() => (r.m ? ui.mov(r.m) : hojaPagarFijo(r.i))}>
+            <IconoCat cfg={cfg} cat={r.i.cat} />
+            <div className="min-w-0 flex-1">
+              <div className={`truncate text-[15px] font-semibold ${r.m ? 'text-apagado' : ''}`}>{r.i.n}</div>
+              <div className="mt-0.5 truncate text-xs text-apagado">{r.m ? (r.m.noSaldo ? 'Ya estaba pagado' : 'Pagado el ' + fechaCorta(r.m.fechaReal ?? r.m.fecha)) + (Math.abs(r.m.importe - r.i.a) > 0.009 ? ' · ' + eur(r.m.importe) : '') : r.i.sub || r.i.cat}</div>
+            </div>
+            <div className="flex flex-none flex-col items-end gap-1">
+              <div className={`num whitespace-nowrap text-[15px] font-bold ${r.m ? 'text-apagado' : ''}`}>{eur(r.i.a)}</div>
+              {r.m ? <Hecho>Pagado</Hecho> : <BotonFila onClick={(e) => { e.stopPropagation(); void pagarFijo(r.i, r.i.a, false) }}>Marcar pagado</BotonFila>}
+            </div>
+          </div>
+        ))}
+        <button className="btn-gris mt-2 !min-h-11" onClick={() => hojaFijo()}><Plus size={18} />Añadir gasto fijo</button>
+      </div>
+
+      <div className="tarjeta" data-diaadia>
+        <TituloTarjeta>Día a día</TituloTarjeta>
+        {pres.map((x) => {
+          const t = tono(x.p)
+          return (
+            <button key={x.c.n} className="flex w-full items-center gap-3 border-linea py-2.5 text-left [&+&]:border-t" onClick={() => hojaPresupuesto(x.c)}>
+              <IconoCat cfg={cfg} cat={x.c.n} />
+              <div className="min-w-0 flex-1">
+                <div className="flex justify-between gap-2 text-sm font-semibold"><span>{x.c.n}</span><span className="num whitespace-nowrap">{eurR(x.sp)}{x.b > 0 && <span className="font-medium text-apagado"> / {eurR(x.b)}</span>}</span></div>
+                {x.b > 0 && <div className="mt-[7px]"><Barra p={x.p} color={t.fill} fondo={t.track} alto={7} minimo /></div>}
+                <div className="mt-1.5 flex justify-between text-xs text-apagado"><span style={x.b > 0 ? { color: t.text } : undefined}>{!x.b ? 'Sin límite · toca para ponerlo' : x.b - x.sp >= 0 ? 'Quedan ' + eurR(x.b - x.sp) : 'Pasado en ' + eurR(x.sp - x.b)}</span><span>{x.b > 0 ? Math.round(x.p * 100) + '%' : ''}</span></div>
+              </div>
+            </button>
+          )
+        })}
+        {sinPresu.length > 0 && (
+          <div className="mt-2 border-t border-linea pt-3">
+            <div className="nota mb-2">Sin presupuesto todavía. Toca una para ponérselo:</div>
+            <div className="flex flex-wrap gap-1.5">{sinPresu.map((c) => <button key={c.n} className="rounded-full border border-linea bg-white px-3 py-1.5 text-[13px] font-semibold text-tinta2" onClick={() => hojaPresupuesto(c)}>{c.n}</button>)}</div>
+          </div>
+        )}
+      </div>
+      <p className="nota px-1">Cuando os cobren un fijo, toca <b>Marcar pagado</b> y queda apuntado. Toca la fila para cambiar el importe de ese mes o, si ya lo habíais pagado antes de empezar a usar la app, marcarlo como «ya estaba pagado»: así no se resta dos veces del saldo.</p>
+    </div>
+  )
+}
+
+function BotonFila(p: { children: React.ReactNode; verde?: boolean; onClick?: (e: React.MouseEvent) => void }) {
+  return <button className={`rounded-[9px] px-3 py-1.5 text-xs font-bold text-white ${p.verde ? 'bg-sube' : 'bg-tinta'}`} onClick={p.onClick}>{p.children}</button>
+}

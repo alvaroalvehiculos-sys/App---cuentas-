@@ -1,0 +1,64 @@
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
+import type { Props } from '../ctx'
+import { esConj } from '../lib/calc'
+import { nombrePago } from '../lib/config'
+import { eur, fechaCorta, mesLargo, moverMes } from '../lib/fmt'
+import type { Mov } from '../types'
+import { IconoCat } from './ui'
+
+export function FilaMov({ d, ui, m, conFecha }: Props & { m: Mov; conFecha?: boolean }) {
+  const g = m.tipo === 'gasto'
+  const meta = [conFecha ? fechaCorta(m.fecha) : null, m.concepto ? m.categoria : null, m.quien].filter(Boolean).join(' · ')
+  return (
+    <button className="flex w-full items-center gap-3 border-linea py-2.5 text-left [&+&]:border-t" onClick={() => ui.mov(m)} data-mov>
+      <IconoCat cfg={d.cfg} cat={m.categoria} />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[15px] font-semibold">{m.concepto || m.categoria}</div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-apagado">
+          <span>{meta}</span>
+          {(!esConj(m.pago) || m.pago === 'efectivo') && <Etiqueta>{nombrePago(d.cfg, m.pago)}</Etiqueta>}
+          {m.noSaldo && <Etiqueta>Ya estaba</Etiqueta>}
+        </div>
+      </div>
+      <div className={`num whitespace-nowrap text-[15px] font-bold ${g ? 'text-baja' : 'text-sube'}`}>{g ? '−' : '+'}{eur(m.importe)}</div>
+    </button>
+  )
+}
+export const Etiqueta = (p: { children: React.ReactNode }) => (
+  <span className="rounded-md bg-aviso/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-aviso">{p.children}</span>
+)
+export const Hecho = (p: { children: React.ReactNode }) => (
+  <span className="flex items-center gap-0.5 text-xs font-bold text-sube"><Check size={14} strokeWidth={3} />{p.children}</span>
+)
+
+export function BarraMes({ ui }: Pick<Props, 'ui'>) {
+  return (
+    <div className="flex items-center justify-between rounded-2xl bg-white p-1.5">
+      <button className="grid h-[38px] w-[38px] place-items-center rounded-xl bg-fondo" onClick={() => ui.setMesVista(moverMes(ui.mesVista, -1))} aria-label="Mes anterior"><ChevronLeft size={20} /></button>
+      <b className="text-[15px]">{mesLargo(ui.mesVista)}</b>
+      <button className="grid h-[38px] w-[38px] place-items-center rounded-xl bg-fondo" onClick={() => ui.setMesVista(moverMes(ui.mesVista, 1))} aria-label="Mes siguiente"><ChevronRight size={20} /></button>
+    </div>
+  )
+}
+
+export function Cabecera(props: { sobre: string; titulo: string; derecha?: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between py-0.5">
+      <div>
+        <div className="text-[13px] font-medium text-apagado">{props.sobre}</div>
+        <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight">{props.titulo}</h1>
+      </div>
+      {props.derecha}
+    </div>
+  )
+}
+export function TituloTarjeta(props: { children: React.ReactNode; derecha?: React.ReactNode }) {
+  return (
+    <div className="mb-3 flex items-center justify-between gap-2">
+      <h2 className="text-base font-bold tracking-tight">{props.children}</h2>
+      {props.derecha}
+    </div>
+  )
+}
+const TONOS = { bien: 'bg-sube/10 text-sube', ojo: 'bg-aviso/10 text-aviso', mal: 'bg-baja/10 text-baja' }
+export const Pildora = (p: { tono: keyof typeof TONOS; children: React.ReactNode }) => <span className={`pildora ${TONOS[p.tono]}`}>{p.children}</span>

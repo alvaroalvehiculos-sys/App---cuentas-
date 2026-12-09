@@ -1,0 +1,216 @@
+import type { Categoria, Config, Deuda, Fijo, IngresoPrevisto, Mov } from '../types'
+import { catDe } from './config'
+import { diasDelMes, mesDe, moverMes, r2 } from './fmt'
+
+export const esConj = (p?: string) => !p || p === 'conjunta' || p === 'efectivo'
+export const signo = (m: Mov) => (m.tipo === 'ingreso' ? m.importe : -m.importe)
+export const delMes = (movs: Mov[], k: string) => movs.filter((m) => m.fecha.startsWith(k))
+export const suma = (movs: Mov[], tipo?: Mov['tipo']) => movs.reduce((a, m) => a + (!tipo || m.tipo === tipo ? m.importe : 0), 0)
+export const ordenDesc = (a: Mov, b: Mov) => b.fecha.localeCompare(a.fecha) || b.creado.localeCompare(a.creado)
+
+const conRol = (cfg: Config, rol: Categoria['rol']) => new Set(cfg.categorias.filter((c) => c.rol === rol).map((c) => c.n))
+
+/** Saldo de la cuenta conjunta: saldo de partida más lo que entra y menos lo que sale desde ese día */
+export function saldoConjunta(cfg: Config, movs: Mov[]): number | null {
+  if (cfg.saldoInicial == null || !isFinite(cfg.saldoInicial) || !cfg.fechaInicial) return null
+  let s = cfg.saldoInicial
+  for (const m of movs) if (m.fecha >= cfg.fechaInicial && !m.noSaldo && esConj(m.pago)) s += signo(m)
+  return r2(s)
+}
+
+export function saldoCuenta(cfg: Config, movs: Mov[], id: string): number | null {
+  const c = cfg.cuentas.find((x) => x.id === id)
+  const s = cfg.saldos[id]
+  if (!c || !s) return null
+  const ahorro = conRol(cfg, 'ahorro')
+  let t = s.saldo
+  for (const m of movs) {
+    if (m.fecha < s.fecha || m.noSaldo) continue
+    if (c.tipo === 'ahorro') {
+      if (m.tipo === 'gasto' && ahorro.has(m.categoria)) t += m.importe
+    } else if (m.pago === id) t += signo(m)
+  }
+  return r2(t)
+}
+
+/** Lo gastado en el mes con una tarjeta de crédito (se cobra al mes siguiente) */
+export const gastoCredito = (movs: Mov[], id: string, k: string) =>
+  delMes(movs, k).reduce((a, m) => a + (m.tipo === 'gasto' && m.pago === id ? m.importe : 0), 0)
+
+// ---------- Gastos fijos ----------
+export const fijosDe = (cfg: Config, k: string) => cfg.fijos.filter((i) => (!i.desde || k >= i.desde) && (!i.hasta || k <= i.hasta))
+
+function movDelFijo(item: Fijo, lista: Fijo[], gastos: Mov[]): Mov | null {
+  const porId = gastos.find((x) => x.fijo === item.id)
+  if (porId) return porId
+  const iguales = lista.filter((i) => i.cat === item.cat)
+  if (iguales.length === 1) return gastos.find((x) => !x.fijo && x.categoria === item.cat) ?? null
+  return gastos.find((x) => !x.fijo && x.categoria === item.cat && x.concepto.trim().toLowerCase() === item.n.toLowerCase()) ?? null
+}
+
+export function estadoFijos(cfg: Config, movs: Mov[], k: string) {
+  const lista = fijosDe(cfg, k)
+  const gastos = delMes(movs, k).filter((m) => m.tipo === 'gasto')
+  const filas = lista.map((i) => ({ i, m: movDelFijo(i, lista, gastos) }))
+  const total = filas.reduce((a, r) => a + r.i.a, 0)
+  return { filas, total, pagados: filas.filter((r) => r.m).length, pend: filas.reduce((a, r) => a + (r.m ? 0 : r.i.a), 0) }
+}
+
+// ---------- Ingresos previstos ----------
+export function previstoEn(i: IngresoPrevisto, k: string): { a: number; sub?: string } | null {
+  const p = i.porMes?.[k]
+  if (p) return p
+  if (i.soloPorMes) return null
+  if ((i.desde && k < i.desde) || (i.hasta && k > i.hasta)) return null
+  return { a: i.a, sub: i.sub }
+}
+
+export function estadoIngresos(cfg: Config, movs: Mov[], k: string) {
+  const ing = delMes(movs, k).filter((m) => m.tipo === 'ingreso')
+  const usados = new Set<string>()
+  const filas = cfg.ingresos.flatMap((def) => {
+    const x = previstoEn(def, k)
+    if (!x) return []
+    const i = { ...def, a: x.a, sub: x.sub }
+    if (i.multi) {
+      const cobrado = ing.filter((m) => m.categoria === i.cat).reduce((a, m) => a + m.importe, 0)
+      return [{ i, cobrado, m: null as Mov | null, hecho: cobrado >= i.a }]
+    }
+    let m = ing.find((y) => y.prev === i.id) ?? null
+    if (!m) {
+      const cand = ing.filter((y) => !y.prev && !usados.has(y.id) && y.categoria === i.cat && (!i.quien || y.quien === i.quien))
+      // Si hay varios previstos en la misma categoría, el que más se parezca en importe
+      m = cand.sort((p, q) => Math.abs(p.importe - i.a) - Math.abs(q.importe - i.a))[0] ?? null
+      const otros = cfg.ingresos.filter((o) => o.id !== i.id && o.cat === i.cat && !o.multi && previstoEn(o, k))
+      if (m && otros.some((o) => Math.abs(m!.importe - (previstoEn(o, k)?.a ?? 0)) < Math.abs(m!.importe - i.a) && (!o.quien || o.quien === m!.quien))) m = null
+    }
+    if (m) usados.add(m.id)
+    return [{ i, cobrado: m ? m.importe : 0, m, hecho: !!m || i.a === 0 }]
+  })
+  const total = filas.reduce((a, r) => a + r.i.a, 0)
+  const pend = filas.reduce((a, r) => a + (r.hecho ? 0 : Math.max(0, r.i.a - r.cobrado)), 0)
+  return { filas, total, pend, hechos: filas.filter((r) => r.hecho && r.i.a > 0).length, n: filas.filter((r) => r.i.a > 0).length }
+}
+
+// ---------- Deudas ----------
+export function estadoDeudas(deudas: Deuda[], movs: Mov[], hoy: string) {
+  const lista = [...deudas]
+    .sort((a, b) => a.orden - b.orden)
+    .map((d) => {
+      const pagado =
+        d.saldaEl && hoy >= d.saldaEl
+          ? d.inicial
+          : movs.reduce(
+              (a, m) =>
+                a + (m.tipo === 'gasto' && (!d.desde || m.fecha >= d.desde) && (m.deuda === d.id || (!!m.fijo && !!d.cuotas?.includes(m.fijo))) ? m.importe : 0),
+              0,
+            )
+      return { ...d, pagado, queda: Math.max(0, r2(d.inicial - pagado)), auto: !!(d.cuotas?.length || d.saldaEl) }
+    })
+  const ini = lista.reduce((a, d) => a + d.inicial, 0)
+  const queda = lista.reduce((a, d) => a + d.queda, 0)
+  return { lista, ini, queda, pagado: ini - queda, siguiente: lista.find((d) => d.queda > 0 && !d.auto) ?? null }
+}
+export type EstadoDeuda = ReturnType<typeof estadoDeudas>['lista'][number]
+
+// ---------- Presupuesto por categoría ----------
+export function presupuestos(cfg: Config, movs: Mov[], k: string) {
+  const gastos = delMes(movs, k).filter((m) => m.tipo === 'gasto')
+  return cfg.categorias
+    .filter((c) => c.tipo === 'gasto' && !c.fx)
+    .map((c) => {
+      const sp = gastos.reduce((a, m) => a + (m.categoria === c.n ? m.importe : 0), 0)
+      const b = c.b ?? 0
+      return { c, sp, b, p: b ? sp / b : 0 }
+    })
+}
+
+// ---------- Para gastar hasta fin de mes ----------
+export function planMes(cfg: Config, movs: Mov[], hoy: string) {
+  const mes = mesDe(hoy)
+  const diasMes = diasDelMes(mes)
+  const diasQuedan = diasMes - Number(hoy.slice(8)) + 1
+  const cm = delMes(movs, mes)
+  const saldo = saldoConjunta(cfg, movs)
+  const fijos = estadoFijos(cfg, movs, mes)
+  const meta = typeof cfg.metas[mes] === 'number' ? cfg.metas[mes] : null
+  const nomina = conRol(cfg, 'nomina')
+  const apartar = new Set([...conRol(cfg, 'ahorro'), ...conRol(cfg, 'deudas')])
+  const desde = (m: Mov) => !!cfg.fechaInicial && m.fecha >= cfg.fechaInicial && !m.noSaldo
+  const cms = cm.filter(desde)
+  // Según el plan no son para gastar este mes: las nóminas (pagan el mes siguiente) y
+  // los variables, ayudas o extras que aún no se han llevado a deudas o ahorro.
+  const nominas = cms.reduce((a, m) => a + (m.tipo === 'ingreso' && nomina.has(m.categoria) ? m.importe : 0), 0)
+  const extraEntra = cms.reduce((a, m) => a + (m.tipo === 'ingreso' && !nomina.has(m.categoria) ? m.importe : 0), 0)
+  const extraSale = cms.reduce((a, m) => a + (m.tipo === 'gasto' && !m.fijo && apartar.has(m.categoria) ? m.importe : 0), 0)
+  const reservar = Math.max(0, extraEntra - extraSale)
+  // Recibos del mes que viene ya cobrados (cierre de mes): no cuentan para la meta de este
+  const adelantados = movs.reduce((a, m) => a + (m.tipo === 'gasto' && m.fijo && esConj(m.pago) && mesDe(m.fecha) > mes && desde(m) ? m.importe : 0), 0)
+
+  const diario = cfg.categorias.filter((c) => c.tipo === 'gasto' && c.d)
+  const presu = diario.reduce((a, c) => a + (c.b ?? 0), 0)
+  const nombres = new Set(diario.map((c) => c.n))
+  const gastado = cm.reduce((a, m) => a + (m.tipo === 'gasto' && nombres.has(m.categoria) ? m.importe : 0), 0)
+  const pct = presu ? gastado / presu : 0
+
+  const conPlan = meta != null && saldo != null
+  let libre: number
+  let ajustado = false
+  if (conPlan) libre = saldo! + adelantados - fijos.pend - nominas - reservar - meta!
+  else {
+    libre = presu - gastado
+    const real = saldo == null ? null : saldo - fijos.pend
+    if (real != null && real < libre) {
+      libre = real
+      ajustado = true
+    }
+  }
+  const alDia = libre > 0 ? libre / diasQuedan : 0
+  const estado: 'mal' | 'ojo' | 'bien' = libre <= 0 ? 'mal' : conPlan ? 'bien' : ajustado ? 'ojo' : pct > 1.005 ? 'mal' : pct >= 0.85 ? 'ojo' : 'bien'
+  return { mes, diasMes, diasQuedan, saldo, fijos, meta, nominas, reservar, adelantados, presu, gastado, pct, conPlan, libre, ajustado, alDia, estado }
+}
+export type PlanMes = ReturnType<typeof planMes>
+
+/** Tarjeta "Hoy llevas gastado": lo de hoy frente al límite diario */
+export function gastoDeHoy(cfg: Config, movs: Mov[], hoy: string, plan: PlanMes) {
+  if (!plan.conPlan || !(plan.libre > 0)) return null
+  const disp = Math.round(plan.libre)
+  if (!(disp > 0)) return null
+  const g = movs.reduce((a, m) => {
+    if (m.tipo !== 'gasto' || m.fecha !== hoy || m.noSaldo || m.fijo || !esConj(m.pago)) return a
+    const c = catDe(cfg, m.categoria)
+    return c.fx || c.rol ? a : a + m.importe
+  }, 0)
+  const limite = Math.max(1, Math.round((disp + g) / plan.diasQuedan))
+  const p = g / limite
+  return { g, limite, p, queda: limite - g, disp, aviso: p > 1.005 ? 'Te has pasado' : p >= 0.85 ? 'Casi al límite' : p >= 0.6 ? 'Ojo' : 'Vas bien' }
+}
+
+/** Verde sin gastar; se va poniendo rojizo al llegar al límite */
+export function tono(p: number) {
+  if (p > 1.005) return { fill: '#d6402b', track: '#fbe1dc', text: '#b3261e' }
+  const x = Math.max(0, Math.min(1, p))
+  const h = Math.round(150 - 145 * x)
+  return { fill: `hsl(${h},58%,${52 - 6 * x}%)`, track: `hsl(${h},60%,93%)`, text: `hsl(${h},55%,${42 - 2 * x}%)` }
+}
+
+/** Cierre de mes: lo marcado como "del mes siguiente" que cae del día de cierre en adelante pasa al día 1 */
+export function cierreDeMes<T extends Pick<Mov, 'fecha' | 'categoria' | 'fijo' | 'fechaReal'>>(cfg: Config, m: T): T {
+  if (!cfg.diaCierre || Number(m.fecha.slice(8)) < cfg.diaCierre) return m
+  const aplica = !!catDe(cfg, m.categoria).sig || !!cfg.fijos.find((f) => f.id === m.fijo)?.sig
+  if (!aplica) return m
+  return { ...m, fecha: moverMes(mesDe(m.fecha), 1) + '-01', fechaReal: m.fecha }
+}
+
+/** Fecha con la que se apunta un fijo o un ingreso del mes que se está viendo */
+export function fechaDePago(mesVista: string, hoy: string): string {
+  const mes = mesDe(hoy)
+  return mesVista === mes ? hoy : mesVista < mes ? `${mesVista}-${String(diasDelMes(mesVista)).padStart(2, '0')}` : `${mesVista}-01`
+}
+
+export function pasoBonito(x: number): number {
+  if (x <= 0) return 1
+  const p = Math.pow(10, Math.floor(Math.log10(x)))
+  const n = x / p
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p
+}

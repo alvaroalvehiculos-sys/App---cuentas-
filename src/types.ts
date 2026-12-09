@@ -1,53 +1,125 @@
 export type Tipo = 'gasto' | 'ingreso'
-/** Quién lo apunta o a quién corresponde: persona 1, persona 2 o los dos */
-export type Quien = 'a' | 'b' | 'ab'
 
-export interface Movimiento {
-  /** Identificador único (para poder sincronizar entre dos móviles) */
+export interface Mov {
   id: string
+  fecha: string
   tipo: Tipo
   importe: number
   categoria: string
-  /** AAAA-MM-DD */
-  fecha: string
-  nota?: string
-  quien: Quien
-  /** Si salió de un gasto o ingreso fijo: su id y el mes (AAAA-MM), para no repetirlo */
+  concepto: string
+  /** Nombre de quien lo apunta */
+  quien: string
+  /** 'conjunta', 'efectivo' o el id de una cuenta */
+  pago: string
+  /** id del gasto fijo que paga */
   fijo?: string
-  /** Última modificación (ms); al sincronizar gana la más reciente */
+  /** id del ingreso previsto que cobra */
+  prev?: string
+  /** id de la deuda que baja */
+  deuda?: string
+  /** Ya estaba pagado/cobrado al empezar: no cambia el saldo */
+  noSaldo?: boolean
+  /** Fecha real cuando el cierre de mes lo ha pasado al mes siguiente */
+  fechaReal?: string
+  creado: string
   mod: number
   borrado?: boolean
+}
+
+export interface Deuda {
+  id: string
+  nombre: string
+  inicial: number
+  nota?: string
+  orden: number
+  /** ids de gastos fijos cuyas cuotas bajan esta deuda */
+  cuotas?: string[]
+  saldaEl?: string
+  desde?: string
+  mod: number
+  borrado?: boolean
+}
+
+export interface Categoria {
+  n: string
+  tipo: Tipo
+  ic: string
+  c: string
+  /** presupuesto mensual */
+  b?: number
+  /** día a día */
+  d?: boolean
+  /** categoría de gastos fijos */
+  fx?: boolean
+  rol?: 'ahorro' | 'deudas' | 'nomina'
+  /** del día de cierre en adelante cuenta para el mes siguiente */
+  sig?: boolean
 }
 
 export interface Fijo {
   id: string
-  nombre: string
-  tipo: Tipo
-  importe: number
-  categoria: string
-  /** Día del mes en que se carga (1–28) */
-  dia: number
-  quien: Quien
-  activo: boolean
-  mod: number
-  borrado?: boolean
+  n: string
+  a: number
+  cat: string
+  sub?: string
+  desde?: string
+  hasta?: string
+  sig?: boolean
 }
 
-export interface Ajustes {
-  nombres: { a: string; b: string }
-  /** Lo que ya había ahorrado al empezar a usar la app */
-  ahorroInicial: number
-  /** Cuánto se quiere ahorrar cada mes */
-  objetivoMes: number
-  /** Meta de ahorro total (un colchón, una entrada…) */
-  meta?: { nombre: string; importe: number }
+export interface IngresoPrevisto {
+  id: string
+  n: string
+  cat: string
+  quien?: string
+  a: number
+  sub?: string
+  desde?: string
+  hasta?: string
+  /** entra en varios pagos sueltos */
+  multi?: boolean
+  /** importes distintos en meses concretos */
+  porMes?: Record<string, { a: number; sub?: string }>
+  /** solo entra en los meses de porMes */
+  soloPorMes?: boolean
 }
 
-export interface Categoria {
+export interface Cuenta {
   id: string
   nombre: string
-  icono: string
-  tipo: Tipo
-  /** Gasto del que cuesta prescindir (casa, luz, comida…); el resto es recortable */
-  necesario?: boolean
+  tipo: 'personal' | 'ahorro' | 'credito'
+  color: string
+}
+
+export interface Hito {
+  m: string
+  t: string
+  x?: string
+  /** id de deuda: el hito se cumple cuando queda saldada */
+  d?: string
+}
+
+export interface Config {
+  personas: string[]
+  categorias: Categoria[]
+  fijos: Fijo[]
+  ingresos: IngresoPrevisto[]
+  cuentas: Cuenta[]
+  hitos: Hito[]
+  reglas: string[]
+  planTitulo?: string
+  planSub?: string
+  /** 0 = sin cierre */
+  diaCierre: number
+  saldoInicial?: number
+  fechaInicial?: string
+  metas: Record<string, number>
+  saldos: Record<string, { saldo: number; fecha: string }>
+  mod: number
+}
+
+export interface Datos {
+  cfg: Config
+  movs: Mov[]
+  deudas: Deuda[]
 }

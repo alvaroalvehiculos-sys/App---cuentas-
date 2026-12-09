@@ -1,85 +1,145 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState } from 'react'
-import HojaMovimiento from './components/HojaMovimiento'
-import { avisar, Avisos } from './components/ui'
-import { AJUSTES_INICIALES, apuntarFijos, db, guardarAjustes, leerAjustes } from './db'
-import Ahorro from './pages/Ahorro'
-import Ajustes, { FormularioAjustes } from './pages/Ajustes'
-import Fijos from './pages/Fijos'
-import Mes from './pages/Mes'
-import type { Ajustes as TAjustes, Quien } from './types'
+import { ChartPie, CreditCard, Flag, House, List, Plus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import HojaMov from './components/HojaMov'
+import { Avisos } from './components/ui'
+import type { Ui, Vista } from './ctx'
+import { db, guardarConfig, importar, leerConfig } from './db'
+import { configInicial } from './lib/config'
+import { hoyISO, mesDe, parseImporte } from './lib/fmt'
+import Ajustes from './pages/Ajustes'
+import Deudas from './pages/Deudas'
+import Inicio from './pages/Inicio'
+import Movimientos from './pages/Movimientos'
+import Plan from './pages/Plan'
+import Presupuesto from './pages/Presupuesto'
+import Resumen from './pages/Resumen'
+import type { Datos } from './types'
 
-type Pestana = 'mes' | 'ahorro' | 'fijos' | 'ajustes'
-const BARRA: { id: Pestana; texto: string; icono: string }[] = [
-  { id: 'mes', texto: 'Mes', icono: '📅' },
-  { id: 'ahorro', texto: 'Ahorro', icono: '🐷' },
-  { id: 'fijos', texto: 'Fijos', icono: '🔁' },
-  { id: 'ajustes', texto: 'Ajustes', icono: '⚙️' },
+const BARRA: { id: Vista; texto: string; icono: typeof House }[] = [
+  { id: 'inicio', texto: 'Inicio', icono: House },
+  { id: 'movimientos', texto: 'Movimientos', icono: List },
+  { id: 'presupuesto', texto: 'Presupuesto', icono: CreditCard },
+  { id: 'resumen', texto: 'Resumen', icono: ChartPie },
+  { id: 'plan', texto: 'Plan', icono: Flag },
 ]
 
 export default function App() {
-  const ajustes = useLiveQuery(async () => (await leerAjustes()) ?? false)
-  const movs = useLiveQuery(() => db.movs.toArray()) ?? []
-  const fijos = useLiveQuery(() => db.fijos.toArray()) ?? []
-  const [pestana, setPestana] = useState<Pestana>('mes')
-  const [apuntando, setApuntando] = useState(false)
-  const [quien, setQuien] = useState<Quien>(() => (localStorage.getItem('quien') as Quien) || 'a')
-  const elegirQuien = (q: Quien) => { localStorage.setItem('quien', q); setQuien(q) }
+  const cfg = useLiveQuery(async () => (await leerConfig()) ?? false)
+  const movsTodos = useLiveQuery(() => db.movs.toArray())
+  const deudasTodas = useLiveQuery(() => db.deudas.toArray())
+  const [vista, setVista] = useState<Vista>('inicio')
+  const [hoy, setHoy] = useState(hoyISO)
+  const [mesVista, setMesVista] = useState(() => mesDe(hoyISO()))
+  const [hoja, setHoja] = useState<ReactNode | null>(null)
+  const [q, setQ] = useState('')
+  const cuerpo = useRef<HTMLElement>(null)
 
-  // Al abrir (y cuando cambian los fijos): apuntar lo que ya toca este mes
-  const nFijos = fijos.length
+  // Al cambiar de día o volver a la app, se recalcula solo
   useEffect(() => {
-    if (!ajustes) return
-    apuntarFijos().then((n) => n > 0 && avisar(n === 1 ? 'He apuntado 1 fijo de este mes' : `He apuntado ${n} fijos de este mes`))
-  }, [ajustes === false || ajustes === undefined, nFijos]) // eslint-disable-line react-hooks/exhaustive-deps
+    const mirar = () => {
+      const h = hoyISO()
+      setHoy((antes) => {
+        if (antes !== h) setMesVista(mesDe(h))
+        return h
+      })
+    }
+    const id = setInterval(mirar, 60000)
+    document.addEventListener('visibilitychange', mirar)
+    window.addEventListener('focus', mirar)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', mirar)
+      window.removeEventListener('focus', mirar)
+    }
+  }, [])
 
-  if (ajustes === undefined) return null
-  if (ajustes === false) return <Bienvenida />
+  const d: Datos | null = useMemo(
+    () => (cfg && movsTodos && deudasTodas ? { cfg, movs: movsTodos.filter((m) => !m.borrado), deudas: deudasTodas.filter((x) => !x.borrado).sort((a, b) => a.orden - b.orden) } : null),
+    [cfg, movsTodos, deudasTodas],
+  )
+  if (cfg === undefined || !movsTodos || !deudasTodas) return null
+  if (cfg === false || !d) return <Bienvenida />
+
+  const ui: Ui = {
+    hoy,
+    ir: (v) => {
+      setVista(v)
+      setHoja(null)
+      cuerpo.current?.scrollTo(0, 0)
+    },
+    hoja: setHoja,
+    cerrar: () => setHoja(null),
+    mov: (m, previo) => setHoja(<HojaMov key={Date.now()} d={d} ui={ui} mov={m} previo={previo} />),
+    mesVista,
+    setMesVista,
+    buscar: setQ,
+  }
+  const p = { d, ui }
   return (
-    <div className="mx-auto min-h-dvh max-w-md px-3 pb-32 pt-[calc(0.75rem+env(safe-area-inset-top))]">
-      {pestana === 'mes' && <Mes movs={movs} ajustes={ajustes} quien={quien} />}
-      {pestana === 'ahorro' && <Ahorro movs={movs} ajustes={ajustes} />}
-      {pestana === 'fijos' && <Fijos fijos={fijos} ajustes={ajustes} quien={quien} />}
-      {pestana === 'ajustes' && <Ajustes ajustes={ajustes} quien={quien} onQuien={elegirQuien} />}
-
-      {(pestana === 'mes' || pestana === 'ahorro') && (
-        <button
-          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 z-20 flex h-16 w-16 -translate-x-1/2 items-center justify-center rounded-full bg-emerald-600 text-4xl font-light text-white shadow-lg active:scale-95"
-          onClick={() => setApuntando(true)}
-          aria-label="Apuntar un gasto o un ingreso"
-        >
-          +
-        </button>
-      )}
-      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-neutral-800 dark:bg-neutral-900/95" aria-label="Secciones">
-        <div className="mx-auto grid max-w-md grid-cols-4">
-          {BARRA.map((b) => (
-            <button key={b.id} aria-current={pestana === b.id ? 'page' : undefined} onClick={() => setPestana(b.id)} className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium ${pestana === b.id ? 'text-emerald-700 dark:text-emerald-400' : 'tenue'}`}>
-              <span className="text-lg" aria-hidden>{b.icono}</span>
-              {b.texto}
-            </button>
-          ))}
+    <div className="flex h-dvh flex-col">
+      <main ref={cuerpo} className="flex-1 overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+104px)] pt-[calc(env(safe-area-inset-top)+14px)]">
+        <div className="mx-auto max-w-[560px] px-[18px]">
+          {vista === 'inicio' && <Inicio {...p} />}
+          {vista === 'movimientos' && <Movimientos {...p} q={q} setQ={setQ} />}
+          {vista === 'presupuesto' && <Presupuesto {...p} />}
+          {vista === 'resumen' && <Resumen {...p} />}
+          {vista === 'plan' && <Plan {...p} />}
+          {vista === 'deudas' && <Deudas {...p} />}
+          {vista === 'ajustes' && <Ajustes {...p} />}
+        </div>
+      </main>
+      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-linea bg-white/95 px-2.5 pb-[calc(env(safe-area-inset-bottom)+6px)] pt-1.5 backdrop-blur" aria-label="Secciones">
+        <div className="mx-auto grid max-w-[560px] grid-cols-5">
+          {BARRA.map((b) => {
+            const on = b.id === vista || (b.id === 'inicio' && (vista === 'deudas' || vista === 'ajustes'))
+            return (
+              <button key={b.id} aria-current={on ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 py-1.5 text-[11px] font-semibold ${on ? 'text-tinta' : 'text-apagado'}`} onClick={() => { if (b.id !== 'inicio') setMesVista(mesDe(hoy)); ui.ir(b.id) }}>
+                <b.icono size={22} />
+                {b.texto}
+              </button>
+            )
+          })}
         </div>
       </nav>
-      {apuntando && <HojaMovimiento ajustes={ajustes} quien={quien} onCerrar={() => setApuntando(false)} />}
+      <button className="fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] right-5 z-20 grid h-16 w-16 place-items-center rounded-full bg-petroleo text-white shadow-[0_8px_20px_#0d2b364d]" onClick={() => ui.mov()} aria-label="Añadir gasto o ingreso">
+        <Plus size={28} strokeWidth={2.6} />
+      </button>
+      {hoja}
       <Avisos />
     </div>
   )
 }
 
 function Bienvenida() {
-  const [a, setA] = useState<TAjustes>(AJUSTES_INICIALES)
-  const listo = a.nombres.a.trim() !== ''
+  const [a, setA] = useState('')
+  const [b, setB] = useState('')
+  const [saldo, setSaldo] = useState('')
+  const [error, setError] = useState('')
+  const archivo = useRef<HTMLInputElement>(null)
+  const empezar = async () => {
+    const personas = [a.trim(), b.trim()].filter(Boolean)
+    if (!personas.length) return setError('Pon al menos tu nombre.')
+    const s = parseImporte(saldo)
+    if (saldo.trim() && !isFinite(s)) return setError('El saldo tiene que ser una cantidad en euros.')
+    await guardarConfig({ ...configInicial(), personas, ...(isFinite(s) ? { saldoInicial: s, fechaInicial: hoyISO() } : {}) })
+  }
   return (
-    <div className="mx-auto min-h-dvh max-w-md px-3 pb-10 pt-[calc(1.5rem+env(safe-area-inset-top))]">
-      <header className="mb-5 px-1">
-        <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">Nuestras cuentas</p>
-        <h1 className="text-2xl font-extrabold leading-tight">Vamos a poner orden en el dinero de casa</h1>
-        <p className="tenue mt-1 text-sm">Tres datos para empezar. Todo se puede cambiar luego en Ajustes y se queda en este móvil.</p>
-      </header>
-      <FormularioAjustes valor={a} onCambio={setA} />
-      <button className="btn-primario mt-5 !min-h-14 w-full text-base" disabled={!listo} onClick={() => guardarAjustes(a)}>Empezar</button>
-      {!listo && <p className="tenue mt-2 text-center text-xs">Pon al menos tu nombre para continuar.</p>}
+    <div className="mx-auto flex min-h-dvh max-w-[560px] flex-col gap-4 px-[18px] pb-10 pt-[calc(env(safe-area-inset-top)+28px)]">
+      <div>
+        <h1 className="text-[28px] font-extrabold tracking-tight">Nuestras cuentas</h1>
+        <p className="mt-1.5 text-[15px] leading-snug text-tinta2">Lo que entra, lo que sale, lo que queda para gastar hoy y el camino para quitaros las deudas.</p>
+      </div>
+      <div className="tarjeta flex flex-col gap-3 !bg-white/0 !p-0">
+        <div><label className="etiqueta" htmlFor="ba">Tu nombre</label><input id="ba" className="campo" value={a} onChange={(e) => setA(e.target.value)} /></div>
+        <div><label className="etiqueta" htmlFor="bb">El de tu pareja (opcional)</label><input id="bb" className="campo" value={b} onChange={(e) => setB(e.target.value)} /></div>
+        <div><label className="etiqueta" htmlFor="bs">Saldo de hoy en la cuenta conjunta (€)</label><input id="bs" className="campo num" inputMode="decimal" placeholder="Se puede poner luego" value={saldo} onChange={(e) => setSaldo(e.target.value)} /></div>
+        <div className="min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
+        <button className="btn-verde" onClick={empezar}>Empezar</button>
+        <button className="btn-claro" onClick={() => archivo.current?.click()}>Ya tengo una copia: recuperarla</button>
+        <input ref={archivo} type="file" accept=".json,application/json" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { await importar(await f.text()) } catch (x) { setError((x as Error).message) } }} />
+      </div>
+      <p className="nota">Los datos se guardan solo en este móvil. Nadie más los ve.</p>
     </div>
   )
 }

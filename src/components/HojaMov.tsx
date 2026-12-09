@@ -1,0 +1,142 @@
+import { ChevronLeft, Delete } from 'lucide-react'
+import { useState } from 'react'
+import { type Props } from '../ctx'
+import { borrarMov, guardarMov } from '../db'
+import { estadoDeudas } from '../lib/calc'
+import { catDe } from '../lib/config'
+import { eur, fechaCorta, moverDia, r2 } from '../lib/fmt'
+import type { Mov, Tipo } from '../types'
+import { avisar, Hoja, IconoCat, Segmentos } from './ui'
+
+export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | null; previo?: { tipo?: Tipo; cat?: string; pago?: string; quien?: string } }) {
+  const { cfg } = d
+  const hoy = ui.hoy
+  const [tipo, setTipo] = useState<Tipo>(mov?.tipo ?? previo?.tipo ?? 'gasto')
+  const [cat, setCat] = useState<string | null>(mov?.categoria ?? previo?.cat ?? null)
+  const [paso, setPaso] = useState<1 | 2>(mov || previo?.cat ? 2 : 1)
+  const [imp, setImp] = useState(() => {
+    if (!mov) return ''
+    const [a, b] = String(mov.importe).split('.')
+    return b ? `${a},${b.padEnd(2, '0').slice(0, 2)}` : a
+  })
+  const [concepto, setConcepto] = useState(mov?.concepto ?? '')
+  const [fecha, setFecha] = useState(mov?.fecha ?? hoy)
+  const [quien, setQuien] = useState(mov?.quien || previo?.quien || localStorage.getItem('quien') || cfg.personas[0] || '')
+  const [pago, setPago] = useState(mov?.pago ?? previo?.pago ?? 'conjunta')
+  const [deuda, setDeuda] = useState<string | null>(mov?.deuda ?? null)
+  const [error, setError] = useState('')
+  const [confirmar, setConfirmar] = useState(false)
+
+  const pagos = [
+    { valor: 'conjunta', texto: 'Conjunta' },
+    ...cfg.cuentas.filter((c) => c.tipo === 'personal' || (c.tipo === 'credito' && tipo === 'gasto')).map((c) => ({ valor: c.id, texto: c.nombre })),
+    ...(tipo === 'gasto' ? [{ valor: 'efectivo', texto: 'Efectivo' }] : []),
+  ]
+  const pagoOk = pagos.some((p) => p.valor === pago) ? pago : 'conjunta'
+  const esDeuda = tipo === 'gasto' && !!cat && catDe(cfg, cat).rol === 'deudas'
+  const manuales = estadoDeudas(d.deudas, d.movs, hoy).lista.filter((x) => !x.auto)
+  const deudaOk = esDeuda ? deuda ?? manuales.find((x) => x.queda > 0)?.id ?? null : null
+
+  const tecla = (k: string) => {
+    setError('')
+    setImp((s) => {
+      if (k === 'del') return s.slice(0, -1)
+      if (k === ',') return s.includes(',') ? s : (s || '0') + ','
+      const [e, dec] = s.split(',')
+      if (dec !== undefined) return dec.length < 2 ? s + k : s
+      return (e || '').length < 6 ? (s === '0' ? '' : s) + k : s
+    })
+  }
+  const guardar = async () => {
+    const importe = r2(Number(imp.replace(',', '.')))
+    if (!(importe > 0)) return setError('Escribe el importe con el teclado.')
+    let texto = concepto.trim().slice(0, 120)
+    if (esDeuda && deudaOk && !texto) texto = 'Pago a ' + (d.deudas.find((x) => x.id === deudaOk)?.nombre ?? '')
+    await guardarMov({ ...(mov ?? {}), id: mov?.id, creado: mov?.creado, fecha, tipo, importe, categoria: cat!, concepto: texto, quien, pago: pagoOk, deuda: deudaOk ?? undefined }, cfg)
+    localStorage.setItem('quien', quien)
+    avisar(mov ? 'Cambios guardados' : `${tipo === 'gasto' ? 'Gasto' : 'Ingreso'} de ${eur(importe)} apuntado`)
+    ui.setMesVista(fecha.slice(0, 7))
+    ui.cerrar()
+  }
+
+  const [ent, dec] = (imp || '0').split(',')
+  const mostrado = Number(ent || 0).toLocaleString('es-ES').replace(/,/g, '.') + (dec !== undefined ? ',' + dec : '')
+  const cual = fecha === hoy ? 'hoy' : fecha === moverDia(hoy, -1) ? 'ayer' : 'otra'
+
+  return (
+    <Hoja titulo={paso === 1 ? (mov ? 'Cambiar categoría' : '¿En qué?') : mov ? 'Editar movimiento' : tipo === 'gasto' ? 'Nuevo gasto' : 'Nuevo ingreso'} onCerrar={ui.cerrar} alta>
+      {paso === 1 ? (
+        <div>
+          <div className="flex"><Segmentos etiqueta="Tipo" valor={tipo} onCambio={setTipo} opciones={[{ valor: 'gasto', texto: 'Gasto' }, { valor: 'ingreso', texto: 'Ingreso' }]} /></div>
+          <div className="mt-3.5 grid grid-cols-4 gap-2.5">
+            {cfg.categorias.filter((c) => c.tipo === tipo).map((c) => (
+              <button key={c.n} className="flex min-h-[94px] flex-col items-center gap-1.5 rounded-2xl bg-white px-1 pb-2.5 pt-3 text-center text-[11.5px] font-semibold leading-tight text-tinta2 active:scale-[0.97]" onClick={() => { setCat(c.n); setPaso(2) }}>
+                <IconoCat cfg={cfg} cat={c.n} t={44} />
+                <span>{c.n}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-1 flex-col">
+          <button className="flex w-full items-center gap-2.5 rounded-2xl bg-white py-2 pl-2 pr-3 text-left" onClick={() => setPaso(1)}>
+            <ChevronLeft size={18} className="text-apagado" />
+            <IconoCat cfg={cfg} cat={cat!} t={38} />
+            <b className="flex-1 text-[15px]">{cat}</b>
+            <span className="text-xs font-semibold text-sube">Cambiar</span>
+          </button>
+          <div className={`num overflow-hidden whitespace-nowrap pb-1.5 pt-4 text-center text-[46px] font-extrabold tracking-tight ${imp ? (tipo === 'ingreso' ? 'text-sube' : 'text-tinta') : 'text-[#b8c6cb]'}`} data-importe>
+            {tipo === 'ingreso' && imp ? '+' : ''}{mostrado}<small className="ml-1 text-[28px] font-bold text-apagado">€</small>
+          </div>
+          <input className="campo" placeholder="Concepto (opcional): súper, gasolinera…" maxLength={120} value={concepto} onChange={(e) => setConcepto(e.target.value)} />
+          <Fila etiqueta="Fecha">
+            <div className="relative flex flex-1">
+              <Segmentos etiqueta="Fecha" valor={cual} onCambio={(v) => v !== 'otra' && setFecha(v === 'hoy' ? hoy : moverDia(hoy, -1))} opciones={[{ valor: 'hoy', texto: 'Hoy' }, { valor: 'ayer', texto: 'Ayer' }, { valor: 'otra', texto: cual === 'otra' ? fechaCorta(fecha) : 'Otro día' }]} />
+              <input type="date" aria-label="Elegir fecha" className="absolute bottom-0 right-0 top-0 w-1/3 opacity-0" value={fecha} onChange={(e) => e.target.value && setFecha(e.target.value)} />
+            </div>
+          </Fila>
+          {cfg.personas.length > 1 && (
+            <Fila etiqueta="Quién"><Segmentos etiqueta="Quién" valor={quien} onCambio={setQuien} opciones={cfg.personas.map((p) => ({ valor: p, texto: p }))} /></Fila>
+          )}
+          {pagos.length > 1 && (
+            <Fila etiqueta={tipo === 'gasto' ? 'Pago' : 'Entra en'}><Segmentos etiqueta="Pago" valor={pagoOk} onCambio={setPago} opciones={pagos} columnas={Math.min(3, pagos.length)} /></Fila>
+          )}
+          {esDeuda && manuales.length > 0 && (
+            <Fila etiqueta="A quién">
+              <div className="flex flex-1 flex-wrap gap-1.5">
+                {manuales.map((x) => (
+                  <button key={x.id} onClick={() => setDeuda(x.id)} className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold ${deudaOk === x.id ? 'border-tinta bg-tinta text-white' : 'border-linea bg-white text-tinta2'}`}>{x.nombre}</button>
+                ))}
+              </div>
+            </Fila>
+          )}
+          <div className="mt-3.5 grid grid-cols-3 gap-2">
+            {['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'del'].map((k) => (
+              <button key={k} className="grid h-[50px] place-items-center rounded-xl bg-white text-[22px] font-semibold active:bg-[#dfe8ea]" onClick={() => tecla(k)} aria-label={k === 'del' ? 'Borrar' : k}>
+                {k === 'del' ? <Delete size={22} /> : k}
+              </button>
+            ))}
+          </div>
+          <div className="mt-2 min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
+          <div className="mt-2 flex flex-col gap-2">
+            <button className="btn-verde" onClick={guardar}>{tipo === 'gasto' ? 'Guardar gasto' : 'Guardar ingreso'}</button>
+            {mov && (
+              <button className="btn-peligro" onClick={async () => { if (!confirmar) return setConfirmar(true); await borrarMov(mov.id); avisar('Movimiento eliminado'); ui.cerrar() }}>
+                {confirmar ? 'Toca otra vez para eliminarlo' : 'Eliminar movimiento'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </Hoja>
+  )
+}
+
+function Fila(props: { etiqueta: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-2.5 flex items-center gap-2.5">
+      <span className="w-[58px] flex-none text-xs font-semibold text-apagado">{props.etiqueta}</span>
+      {props.children}
+    </div>
+  )
+}

@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest'
+import type { Config, Deuda, Mov } from '../types'
+import { cierreDeMes, estadoDeudas, estadoFijos, estadoIngresos, gastoDeHoy, planMes, saldoConjunta, saldoCuenta, tono } from './calc'
+import { configInicial } from './config'
+import { diaLargo, eur, moverMes, parseImporte } from './fmt'
+import { movimientosPegados } from './pegar'
+
+let n = 0
+const mov = (p: Partial<Mov>): Mov => ({ id: 'm' + ++n, fecha: '2030-03-10', tipo: 'gasto', importe: 10, categoria: 'Compra', concepto: '', quien: 'Uno', pago: 'conjunta', creado: '2030-03-10T10:00:' + String(n).padStart(2, '0'), mod: 1, ...p })
+const cfg = (p: Partial<Config> = {}): Config => ({
+  ...configInicial(),
+  saldoInicial: 1000,
+  fechaInicial: '2030-03-05',
+  fijos: [
+    { id: 'alq', n: 'Alquiler', a: 600, cat: 'Alquiler' },
+    { id: 'p1', n: 'Préstamo coche', a: 100, cat: 'Préstamos', sig: true },
+    { id: 'p2', n: 'Préstamo pequeño', a: 30, cat: 'Préstamos', hasta: '2030-02' },
+  ],
+  ingresos: [
+    { id: 'n1', n: 'Nómina Uno', cat: 'Nómina', quien: 'Uno', a: 1500 },
+    { id: 'ay', n: 'Ayuda', cat: 'Ayudas', a: 200 },
+    { id: 'ay2', n: 'Ayuda grande', cat: 'Ayudas', a: 0, soloPorMes: true, porMes: { '2030-03': { a: 1400 } } },
+    { id: 'var', n: 'Variables', cat: 'Variable', a: 500, multi: true },
+  ],
+  cuentas: [
+    { id: 'aho', nombre: 'Ahorro', tipo: 'ahorro', color: '#000' },
+    { id: 'rev', nombre: 'Mi banco', tipo: 'personal', color: '#000' },
+    { id: 'visa', nombre: 'Visa', tipo: 'credito', color: '#000' },
+  ],
+  saldos: { aho: { saldo: 150, fecha: '2030-03-05' }, rev: { saldo: 50, fecha: '2030-03-05' } },
+  ...p,
+})
+
+describe('saldo', () => {
+  it('cuenta solo desde el día de partida, sin lo ya pagado ni lo de otras cuentas', () => {
+    const movs = [mov({ fecha: '2030-03-01', importe: 600 }), mov({ importe: 40 }), mov({ importe: 25, pago: 'efectivo' }), mov({ importe: 99, pago: 'visa' }), mov({ importe: 70, noSaldo: true }), mov({ tipo: 'ingreso', importe: 200, categoria: 'Ayudas' })]
+    expect(saldoConjunta(cfg(), movs)).toBe(1135)
+    expect(saldoConjunta(cfg({ saldoInicial: undefined }), movs)).toBeNull()
+  })
+  it('la cuenta de ahorro sube con lo apartado y la personal con lo suyo', () => {
+    const movs = [mov({ categoria: 'Ahorro', importe: 150 }), mov({ pago: 'rev', importe: 20 }), mov({ pago: 'rev', tipo: 'ingreso', importe: 5, categoria: 'Otros ingresos' })]
+    expect(saldoCuenta(cfg(), movs, 'aho')).toBe(300)
+    expect(saldoCuenta(cfg(), movs, 'rev')).toBe(35)
+    expect(saldoCuenta(cfg(), movs, 'visa')).toBeNull()
+  })
+})
+
+describe('fijos e ingresos previstos', () => {
+  it('reconoce los fijos pagados por id o por nombre, y deja fuera los que ya han terminado', () => {
+    const e = estadoFijos(cfg(), [mov({ categoria: 'Alquiler', importe: 600 }), mov({ categoria: 'Préstamos', importe: 100, fijo: 'p1' })], '2030-03')
+    expect(e.filas.map((f) => f.i.id)).toEqual(['alq', 'p1'])
+    expect(e.pagados).toBe(2)
+    expect(e.pend).toBe(0)
+    expect(estadoFijos(cfg(), [], '2030-02').total).toBe(730)
+  })
+  it('empareja cada ingreso con su previsto', () => {
+    const movs = [mov({ tipo: 'ingreso', categoria: 'Ayudas', importe: 1400 }), mov({ tipo: 'ingreso', categoria: 'Variable', importe: 120 }), mov({ tipo: 'ingreso', categoria: 'Nómina', importe: 1500, quien: 'Otro' })]
+    const e = estadoIngresos(cfg(), movs, '2030-03')
+    const de = (id: string) => e.filas.find((f) => f.i.id === id)!
+    expect(de('ay').hecho).toBe(false)
+    expect(de('ay2').hecho).toBe(true)
+    expect(de('n1').hecho).toBe(false)
+    expect(de('var').cobrado).toBe(120)
+    expect(e.pend).toBe(1500 + 200 + 380)
+    expect(estadoIngresos(cfg(), [], '2030-04').filas.map((f) => f.i.id)).toEqual(['n1', 'ay', 'var'])
+  })
+})
+
+describe('deudas', () => {
+  const deudas: Deuda[] = [
+    { id: 'd2', nombre: 'Banco', inicial: 1000, orden: 2, cuotas: ['p1'], desde: '2030-03-05', mod: 1 },
+    { id: 'd1', nombre: 'Familia', inicial: 500, orden: 1, mod: 1 },
+  ]
+  it('bajan con los pagos y con las cuotas de sus fijos', () => {
+    const e = estadoDeudas(deudas, [mov({ categoria: 'Deudas', deuda: 'd1', importe: 200 }), mov({ categoria: 'Préstamos', fijo: 'p1', importe: 100 }), mov({ fecha: '2030-03-01', categoria: 'Préstamos', fijo: 'p1', importe: 100 })], '2030-03-10')
+    expect(e.lista.map((d) => [d.id, d.queda])).toEqual([['d1', 300], ['d2', 900]])
+    expect(e.siguiente?.id).toBe('d1')
+    expect(e.queda).toBe(1200)
+  })
+})
+
+describe('para gastar', () => {
+  it('con meta: saldo menos fijos pendientes, nóminas, extras por apartar y la meta', () => {
+    const c = cfg({ metas: { '2030-03': 100 } })
+    const movs = [mov({ tipo: 'ingreso', categoria: 'Nómina', importe: 1500 }), mov({ tipo: 'ingreso', categoria: 'Ayudas', importe: 200 }), mov({ categoria: 'Deudas', importe: 50 }), mov({ fecha: '2030-03-22', importe: 20 })]
+    const p = planMes(c, movs, '2030-03-22')
+    // saldo 1000+1500+200-50-20 = 2630; fijos 700; nómina 1500; reservar 150; meta 100
+    expect(p.saldo).toBe(2630)
+    expect(p.libre).toBe(180)
+    expect(p.diasQuedan).toBe(10)
+    expect(p.alDia).toBe(18)
+    const h = gastoDeHoy(c, movs, '2030-03-22', p)!
+    expect(h.g).toBe(20)
+    expect(h.limite).toBe(20)
+    expect(h.aviso).toBe('Casi al límite')
+  })
+  it('sin meta usa el presupuesto del día a día y no deja gastar lo que no hay', () => {
+    const c = cfg()
+    c.categorias.find((x) => x.n === 'Compra')!.b = 400
+    const p = planMes(c, [mov({ importe: 100 })], '2030-03-10')
+    expect(p.conPlan).toBe(false)
+    expect(p.libre).toBe(200)
+    expect(p.ajustado).toBe(true)
+    expect(gastoDeHoy(c, [], '2030-03-10', p)).toBeNull()
+  })
+  it('lo fijo y lo pagado con otra cuenta no cuentan como gasto de hoy', () => {
+    const c = cfg({ metas: { '2030-03': 0 } })
+    const movs = [mov({ categoria: 'Alquiler', importe: 600, fijo: 'alq' }), mov({ importe: 30, pago: 'visa' }), mov({ importe: 12 })]
+    expect(gastoDeHoy(c, movs, '2030-03-10', planMes(c, movs, '2030-03-10'))!.g).toBe(12)
+  })
+})
+
+describe('cierre de mes', () => {
+  it('pasa al día 1 del mes siguiente lo marcado, del día de cierre en adelante', () => {
+    const c = cfg({ diaCierre: 27 })
+    expect(cierreDeMes(c, mov({ fecha: '2030-12-28', categoria: 'Préstamos', fijo: 'p1' }))).toMatchObject({ fecha: '2031-01-01', fechaReal: '2030-12-28' })
+    expect(cierreDeMes(c, mov({ fecha: '2030-12-26', categoria: 'Préstamos', fijo: 'p1' })).fecha).toBe('2030-12-26')
+    expect(cierreDeMes(c, mov({ fecha: '2030-12-28', categoria: 'Alquiler', fijo: 'alq' })).fecha).toBe('2030-12-28')
+    expect(cierreDeMes(cfg(), mov({ fecha: '2030-12-28', fijo: 'p1' })).fecha).toBe('2030-12-28')
+  })
+})
+
+describe('utilidades', () => {
+  it('importes, fechas y tono', () => {
+    expect(parseImporte('1.750,00 €')).toBe(1750)
+    expect(parseImporte('693,5')).toBe(693.5)
+    expect(parseImporte('60.41')).toBe(60.41)
+    expect(parseImporte('1.750')).toBe(1750)
+    expect(parseImporte('')).toBeNaN()
+    expect(eur(1234.5)).toBe('1.234,50 €')
+    expect(moverMes('2030-12', 1)).toBe('2031-01')
+    expect(moverMes('2030-01', -1)).toBe('2029-12')
+    expect(diaLargo('2030-03-09', '2030-03-10')).toBe('Ayer')
+    expect(tono(2).fill).toBe('#d6402b')
+  })
+  it('lee los movimientos copiados de la app antigua sin repetirlos', () => {
+    const texto = 'Fecha\tTipo\tImporte (€)\tCon signo (€)\tCategoría\tConcepto\tQuién\tCuenta\tNota\n01/03/2030\tGasto\t600,00 €\t-600,00 €\tAlquiler\tAlquiler\tUno\tConjunta\tYa estaba pagado/cobrado al empezar\n12/03/2030\tGasto\t1.020,50 €\t-1.020,50 €\tDeudas\tPago a Familia\tUno\tVisa\t\n15/03/2030\tIngreso\t1.500,00 €\t1.500,00 €\tNómina\tNómina Uno\tUno\tConjunta\t'
+    const deudas: Deuda[] = [{ id: 'd1', nombre: 'Familia', inicial: 500, orden: 1, mod: 1 }]
+    const r = movimientosPegados(texto, cfg(), deudas, [])
+    expect(r.nuevos).toHaveLength(3)
+    expect(r.nuevos[0]).toMatchObject({ fecha: '2030-03-01', importe: 600, fijo: 'alq', noSaldo: true, pago: 'conjunta' })
+    expect(r.nuevos[1]).toMatchObject({ importe: 1020.5, deuda: 'd1', pago: 'visa' })
+    expect(r.nuevos[2]).toMatchObject({ tipo: 'ingreso', prev: 'n1' })
+    const otra = movimientosPegados(texto, cfg(), deudas, r.nuevos.map((m, i) => ({ ...m, id: 'x' + i, mod: 1 })))
+    expect(otra.nuevos).toHaveLength(0)
+    expect(otra.repetidos).toBe(3)
+  })
+})
