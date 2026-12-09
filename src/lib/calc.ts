@@ -214,3 +214,35 @@ export function pasoBonito(x: number): number {
   const n = x / p
   return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p
 }
+
+// ---------- Plan mes a mes: lo previsto frente a lo pagado de verdad ----------
+export function planDeudas(cfg: Config, deudas: Deuda[], movs: Mov[], hoy: string) {
+  const mes = mesDe(hoy)
+  const cal = [...(cfg.calendario ?? [])].sort((a, b) => a.m.localeCompare(b.m))
+  if (!cal.length) return null
+  const inicio = cal[0].m
+  const nombre = (id: string) => deudas.find((d) => d.id === id)?.nombre ?? 'Deuda'
+  const real = new Map<string, number>()
+  for (const m of movs) if (m.tipo === 'gasto' && m.deuda && m.fecha >= inicio) real.set(m.deuda, (real.get(m.deuda) ?? 0) + m.importe)
+  const previsto = (id: string | null, hasta: string) => cal.reduce((a, c) => a + (c.m <= hasta ? c.pagos.reduce((x, p) => x + (!id || p.d === id ? p.a : 0), 0) : 0), 0)
+  const ids = new Set(cal.flatMap((c) => c.pagos.map((p) => p.d)))
+  const realTotal = [...ids].reduce((a, id) => a + (real.get(id) ?? 0), 0)
+  const anterior = moverMes(mes, -1)
+  const actual = cal.find((c) => c.m === mes) ?? null
+  // Lo que toca este mes por deuda: lo previsto hasta este mes menos lo ya pagado
+  const toca = [...ids]
+    .map((id) => {
+      const esteMes = actual?.pagos.filter((p) => p.d === id).reduce((a, p) => a + p.a, 0) ?? 0
+      const falta = Math.max(0, r2(previsto(id, mes) - (real.get(id) ?? 0)))
+      return { id, nombre: nombre(id), esteMes, falta, atraso: Math.max(0, r2(falta - esteMes)) }
+    })
+    .filter((x) => x.esteMes > 0 || x.falta > 0)
+  const faltaTotal = toca.reduce((a, x) => a + x.falta, 0)
+  const diferencia = r2(realTotal - previsto(null, anterior))
+  const totalPrevisto = previsto(null, '9999-12')
+  const meses = cal.map((c) => {
+    const acum = previsto(null, c.m)
+    return { ...c, pagos: c.pagos.map((p) => ({ ...p, nombre: nombre(p.d) })), cumplido: realTotal >= acum - 0.005 && (c.pagos.length > 0 || c.m < mes), pasado: c.m < mes, quedaPrevista: r2(totalPrevisto - acum) }
+  })
+  return { mes, actual, toca, faltaTotal, diferencia, atrasado: diferencia < -0.005, realTotal, totalPrevisto, meses, fin: [...cal].reverse().find((c) => c.pagos.length)?.m ?? null }
+}

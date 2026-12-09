@@ -99,6 +99,16 @@ export interface Hito {
   d?: string
 }
 
+/** Un mes del plan: lo que debería sobrar y a qué deuda va */
+export interface MesPlan {
+  m: string
+  sobra?: number
+  pagos: { d: string; a: number }[]
+  /** ahorro acumulado previsto a fin de mes */
+  ahorro?: number
+  nota?: string
+}
+
 export interface Config {
   personas: string[]
   categorias: Categoria[]
@@ -107,6 +117,7 @@ export interface Config {
   cuentas: Cuenta[]
   hitos: Hito[]
   reglas: string[]
+  calendario?: MesPlan[]
   planTitulo?: string
   planSub?: string
   /** 0 = sin cierre */

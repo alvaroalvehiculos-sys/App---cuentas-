@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Config, Deuda, Mov } from '../types'
-import { cierreDeMes, estadoDeudas, estadoFijos, estadoIngresos, gastoDeHoy, planMes, saldoConjunta, saldoCuenta, tono } from './calc'
+import { planDeudas, cierreDeMes, estadoDeudas, estadoFijos, estadoIngresos, gastoDeHoy, planMes, saldoConjunta, saldoCuenta, tono } from './calc'
 import { configInicial } from './config'
 import { diaLargo, eur, moverMes, parseImporte } from './fmt'
 import { movimientosPegados } from './pegar'
@@ -144,5 +144,26 @@ describe('utilidades', () => {
     const otra = movimientosPegados(texto, cfg(), deudas, r.nuevos.map((m, i) => ({ ...m, id: 'x' + i, mod: 1 })))
     expect(otra.nuevos).toHaveLength(0)
     expect(otra.repetidos).toBe(3)
+  })
+})
+
+describe('plan mes a mes', () => {
+  const deudas: Deuda[] = [{ id: 'd1', nombre: 'Familia', inicial: 500, orden: 1, mod: 1 }, { id: 'd2', nombre: 'Amigo', inicial: 400, orden: 2, mod: 1 }]
+  const c = cfg({ calendario: [{ m: '2030-02', pagos: [{ d: 'd1', a: 200 }] }, { m: '2030-03', pagos: [{ d: 'd1', a: 300 }, { d: 'd2', a: 100 }], ahorro: 600 }, { m: '2030-04', pagos: [{ d: 'd2', a: 300 }] }] })
+  it('dice lo que toca este mes y si vais por detrás', () => {
+    const p = planDeudas(c, deudas, [mov({ fecha: '2030-02-20', categoria: 'Deudas', deuda: 'd1', importe: 150 })], '2030-03-10')!
+    expect(p.diferencia).toBe(-50)
+    expect(p.atrasado).toBe(true)
+    expect(p.toca).toEqual([{ id: 'd1', nombre: 'Familia', esteMes: 300, falta: 350, atraso: 50 }, { id: 'd2', nombre: 'Amigo', esteMes: 100, falta: 100, atraso: 0 }])
+    expect(p.meses.map((m) => m.cumplido)).toEqual([false, false, false])
+    expect(p.meses.map((m) => m.quedaPrevista)).toEqual([700, 300, 0])
+    expect(p.fin).toBe('2030-04')
+  })
+  it('lo pagado de más adelanta el mes siguiente', () => {
+    const p = planDeudas(c, deudas, [mov({ fecha: '2030-02-20', categoria: 'Deudas', deuda: 'd1', importe: 500 }), mov({ categoria: 'Deudas', deuda: 'd2', importe: 100 })], '2030-03-10')!
+    expect(p.faltaTotal).toBe(0)
+    expect(p.diferencia).toBe(400)
+    expect(p.meses.map((m) => m.cumplido)).toEqual([true, true, false])
+    expect(planDeudas(cfg(), deudas, [], '2030-03-10')).toBeNull()
   })
 })

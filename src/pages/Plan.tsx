@@ -1,11 +1,12 @@
 import { Plus } from 'lucide-react'
+import { useState } from 'react'
 import { Cabecera, TituloTarjeta } from '../components/filas'
-import { avisar, HojaForm, Vacio } from '../components/ui'
+import { avisar, Barra, Hoja, HojaForm, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
-import { estadoDeudas } from '../lib/calc'
-import { eurR, mesDe, mesLargo } from '../lib/fmt'
-import type { Hito } from '../types'
+import { estadoDeudas, planDeudas, saldoCuenta } from '../lib/calc'
+import { aTexto, cap, eurR, mesDe, mesLargo, mesNombre, parseImporte } from '../lib/fmt'
+import type { Hito, MesPlan } from '../types'
 
 export default function Plan({ d, ui }: Props) {
   const { cfg } = d
@@ -17,6 +18,13 @@ export default function Plan({ d, ui }: Props) {
   const siguiente = hitos.find((h) => !hecho(h))
   const ahorro = cfg.fijos.filter((f) => cfg.categorias.find((c) => c.n === f.cat)?.rol === 'ahorro').reduce((a, f) => a + f.a, 0)
   const diario = cfg.categorias.filter((c) => c.tipo === 'gasto' && c.d && (c.b ?? 0) > 0)
+
+  const pd = planDeudas(cfg, d.deudas, d.movs, ui.hoy)
+  const [todos, setTodos] = useState(false)
+  const cuentaAhorro = cfg.cuentas.find((c) => c.tipo === 'ahorro')
+  const ahorroReal = cuentaAhorro ? saldoCuenta(cfg, d.movs, cuentaAhorro.id) : null
+  const visibles = pd ? (todos ? pd.meses : pd.meses.filter((m) => m.m >= mes).slice(0, 4)) : []
+  const hojaMes = (m?: MesPlan) => ui.hoja(<HojaMesPlan d={d} ui={ui} mesPlan={m} />)
 
   const hojaMeta = () =>
     ui.hoja(
@@ -73,6 +81,47 @@ export default function Plan({ d, ui }: Props) {
         <div className="mb-2 mt-3.5 h-2.5 overflow-hidden rounded-md bg-white/10"><i className="block h-full rounded-md bg-[#5be0b5]" style={{ width: `${pct * 100}%` }} /></div>
         <div className="flex justify-between text-[12.5px] text-[#cfe1e5]"><span>Pagado <b className="text-white">{eurR(ds.pagado)}</b></span><span>Queda <b className="text-white">{eurR(ds.queda)}</b></span></div>
       </button>
+
+      {pd && (
+        <div className="tarjeta" data-estemes>
+          <TituloTarjeta derecha={<span className={`pildora ${pd.atrasado ? 'bg-aviso/10 text-aviso' : 'bg-sube/10 text-sube'}`}>{pd.atrasado ? `${eurR(-pd.diferencia)} por detrás` : pd.faltaTotal <= 0 && pd.toca.length ? 'Mes cumplido' : 'Al día'}</span>}>{cap(mesNombre(mes))} según el plan</TituloTarjeta>
+          {!pd.toca.length && <p className="text-sm leading-snug text-tinta2">{pd.actual?.nota || 'Este mes el plan no tiene pagos de deuda.'}</p>}
+          {pd.toca.map((x) => {
+            const total = Math.max(x.esteMes, x.falta), hecho = total - x.falta
+            return (
+              <button key={x.id} className="block w-full border-linea py-2.5 text-left [&+&]:border-t" onClick={() => ui.ir('deudas')}>
+                <div className="flex justify-between gap-2 text-[15px] font-semibold"><span>{x.nombre}</span><span className="num whitespace-nowrap">{x.falta > 0 ? `faltan ${eurR(x.falta)}` : <span className="text-sube">Hecho ✓</span>}</span></div>
+                <div className="mt-1.5"><Barra p={total ? hecho / total : 1} color="#0f9f77" /></div>
+                <div className="mt-1.5 text-xs text-apagado">Este mes tocan {eurR(x.esteMes)}{x.atraso > 0 ? ` + ${eurR(x.atraso)} que quedaron de antes` : ''} · pagado {eurR(hecho)}</div>
+              </button>
+            )
+          })}
+          {pd.toca.length > 0 && pd.actual?.nota && <p className="nota mt-2">{pd.actual.nota}</p>}
+          {(pd.actual?.sobra != null || pd.actual?.ahorro != null) && (
+            <div className="mt-2 flex flex-col gap-1.5 rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13px] text-tinta2">
+              {pd.actual?.sobra != null && <div className="flex justify-between gap-2"><span>Según el plan, este mes sobran</span><b className="text-tinta">{eurR(pd.actual.sobra)}</b></div>}
+              {pd.actual?.ahorro != null && <div className="flex justify-between gap-2"><span>Ahorro previsto a fin de mes</span><b className="text-tinta">{eurR(pd.actual.ahorro)}{ahorroReal != null ? ` · hay ${eurR(ahorroReal)}` : ''}</b></div>}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="tarjeta" data-mesames>
+        <TituloTarjeta derecha={<button className="enlace flex items-center gap-1" onClick={() => hojaMes()}><Plus size={16} />Añadir mes</button>}>Mes a mes</TituloTarjeta>
+        {!pd && <Vacio>Poned aquí el calendario del plan: qué deuda se paga cada mes y cuánto. La app os dirá si vais al día.</Vacio>}
+        {visibles.map((m) => (
+          <button key={m.m} className="flex w-full items-start gap-3 border-linea py-2.5 text-left [&+&]:border-t" onClick={() => hojaMes(cfg.calendario?.find((c) => c.m === m.m))}>
+            <span className={`mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full text-xs font-extrabold text-white ${m.cumplido ? 'bg-sube' : m.m === mes ? 'border-[3px] border-sube bg-white' : m.pasado ? 'bg-aviso' : 'bg-[#e3eaec]'}`}>{m.cumplido ? '✓' : m.pasado ? '!' : ''}</span>
+            <span className="min-w-0 flex-1">
+              <span className={`block text-xs font-bold uppercase tracking-wider ${m.m === mes ? 'text-sube' : 'text-apagado'}`}>{mesLargo(m.m)}</span>
+              <span className="mt-px block text-[14.5px] font-semibold leading-snug">{m.pagos.length ? m.pagos.map((p) => `${p.nombre} ${eurR(p.a)}`).join(' · ') : m.nota || 'Sin pagos de deuda'}</span>
+              <span className="mt-0.5 block text-xs text-apagado">{[m.pagos.length ? `quedarán ${eurR(m.quedaPrevista)}` : null, m.ahorro != null ? `ahorro ${eurR(m.ahorro)}` : null, m.pagos.length && m.nota ? m.nota : null].filter(Boolean).join(' · ')}</span>
+            </span>
+          </button>
+        ))}
+        {pd && pd.meses.length > visibles.length && <button className="btn-gris mt-2 !min-h-11" onClick={() => setTodos(true)}>Ver los {pd.meses.length} meses</button>}
+        {pd && todos && <button className="btn-gris mt-2 !min-h-11" onClick={() => setTodos(false)}>Ver solo los próximos</button>}
+      </div>
 
       <div className="tarjeta">
         <TituloTarjeta derecha={<button className="enlace flex items-center gap-1" onClick={() => hojaHito()}><Plus size={16} />Añadir</button>}>Hitos</TituloTarjeta>
@@ -131,3 +180,44 @@ export default function Plan({ d, ui }: Props) {
   )
 }
 const Renglon = (p: { a: string; b: string }) => <div className="flex items-center justify-between gap-2.5 border-linea py-2.5 text-sm text-tinta2 [&+&]:border-t"><span>{p.a}</span><b className="whitespace-nowrap text-tinta">{p.b}</b></div>
+
+function HojaMesPlan({ d, ui, mesPlan }: Props & { mesPlan?: MesPlan }) {
+  const [m, setM] = useState(mesPlan?.m ?? mesDe(ui.hoy))
+  const [sobra, setSobra] = useState(aTexto(mesPlan?.sobra))
+  const [ahorro, setAhorro] = useState(aTexto(mesPlan?.ahorro))
+  const [nota, setNota] = useState(mesPlan?.nota ?? '')
+  const [pagos, setPagos] = useState<Record<string, string>>(() => Object.fromEntries((mesPlan?.pagos ?? []).map((p) => [p.d, aTexto(p.a)])))
+  const [error, setError] = useState('')
+  const [confirmar, setConfirmar] = useState(false)
+  const manuales = d.deudas.filter((x) => !x.cuotas?.length && !x.saldaEl)
+  const guardar = async () => {
+    if (!/^\d{4}-\d{2}$/.test(m)) return setError('Elige el mes.')
+    if (!mesPlan && d.cfg.calendario?.some((c) => c.m === m)) return setError('Ese mes ya está en el plan: tócalo para cambiarlo.')
+    const lista = Object.entries(pagos).map(([id, t]) => ({ d: id, a: parseImporte(t) })).filter((p) => p.a > 0)
+    const s = parseImporte(sobra), a = parseImporte(ahorro)
+    const nuevo: MesPlan = { m, pagos: lista, sobra: isFinite(s) ? s : undefined, ahorro: isFinite(a) ? a : undefined, nota: nota.trim() || undefined }
+    await cambiarConfig((c) => ({ calendario: [...(c.calendario ?? []).filter((x) => x.m !== m && x.m !== mesPlan?.m), nuevo] }))
+    avisar('Mes guardado')
+    ui.cerrar()
+  }
+  return (
+    <Hoja titulo={mesPlan ? mesLargo(mesPlan.m) : 'Nuevo mes del plan'} onCerrar={ui.cerrar}>
+      <div className="flex flex-col gap-3">
+        <div><label className="etiqueta" htmlFor="pm">Mes</label><input id="pm" type="month" className="campo" value={m} onChange={(e) => setM(e.target.value)} /></div>
+        {manuales.length > 0 ? <div className="etiqueta !mb-0">¿Cuánto se paga ese mes a cada deuda? (€)</div> : <p className="nota">Añadid antes las deudas en la pantalla Deudas.</p>}
+        {manuales.map((x) => (
+          <div key={x.id} className="flex items-center gap-2.5">
+            <label className="min-w-0 flex-1 truncate text-sm font-semibold" htmlFor={'pp-' + x.id}>{x.nombre}</label>
+            <input id={'pp-' + x.id} className="campo num !w-32 text-right" inputMode="decimal" placeholder="0" value={pagos[x.id] ?? ''} onChange={(e) => setPagos({ ...pagos, [x.id]: e.target.value })} />
+          </div>
+        ))}
+        <div><label className="etiqueta" htmlFor="ps">Lo que sobra ese mes para deudas (€, opcional)</label><input id="ps" className="campo num" inputMode="decimal" value={sobra} onChange={(e) => setSobra(e.target.value)} /></div>
+        <div><label className="etiqueta" htmlFor="pa">Ahorro acumulado a fin de mes (€, opcional)</label><input id="pa" className="campo num" inputMode="decimal" value={ahorro} onChange={(e) => setAhorro(e.target.value)} /></div>
+        <div><label className="etiqueta" htmlFor="pn">Nota (opcional)</label><input id="pn" className="campo" maxLength={140} value={nota} onChange={(e) => setNota(e.target.value)} /></div>
+        <div className="min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
+        <button className="btn-oscuro" onClick={guardar}>Guardar</button>
+        {mesPlan && <button className="btn-peligro" onClick={async () => { if (!confirmar) return setConfirmar(true); await cambiarConfig((c) => ({ calendario: (c.calendario ?? []).filter((x) => x.m !== mesPlan.m) })); ui.cerrar() }}>{confirmar ? 'Toca otra vez para confirmar' : 'Quitar este mes del plan'}</button>}
+      </div>
+    </Hoja>
+  )
+}

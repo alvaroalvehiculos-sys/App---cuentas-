@@ -4,7 +4,7 @@ import { FilaMov, Pildora, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, HojaForm, IconoCat, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
-import { estadoDeudas, estadoIngresos, gastoCredito, gastoDeHoy, ordenDesc, planMes, presupuestos, saldoCuenta, tono } from '../lib/calc'
+import { planDeudas, estadoDeudas, estadoIngresos, gastoCredito, gastoDeHoy, ordenDesc, planMes, presupuestos, saldoCuenta, tono } from '../lib/calc'
 import { aTexto, cap, eur, eurR, eurS, fechaCorta, fechaLarga, mesCorto, mesNombre, moverMes, num2, parseImporte } from '../lib/fmt'
 import type { Cuenta } from '../types'
 
@@ -58,6 +58,7 @@ export default function Inicio({ d, ui }: Props) {
   const pres = presupuestos(cfg, movs, mes).filter((x) => x.b > 0)
   const ds = estadoDeudas(d.deudas, movs, hoy)
   const sig = ds.siguiente
+  const pd = planDeudas(cfg, d.deudas, movs, hoy)
   const despues = ds.lista.filter((x) => x.queda > 0 && !x.auto && x.id !== sig?.id).slice(0, 2).map((x) => x.nombre)
   const np = sig?.inicial ? Math.min(1, sig.pagado / sig.inicial) : 0
   const ing = estadoIngresos(cfg, movs, mes)
@@ -249,6 +250,13 @@ export default function Inicio({ d, ui }: Props) {
             <div className="flex items-center justify-between gap-2"><b className="text-base">{ds.queda > 0 ? '¡Deudas personales saldadas!' : '¡Sin deudas!'}</b><span className="rounded-full bg-[#dff1f6] px-2.5 py-1 text-xs font-extrabold text-petroleo">Hecho</span></div>
             {ds.queda > 0 && <div className="mt-2 text-[13px] text-tinta2">Quedan {eurR(ds.queda)} de préstamos, que bajan solos con sus cuotas.</div>}
           </>
+        )}
+        {pd && pd.toca.length > 0 && (
+          <div className="mt-2.5 border-t border-linea pt-2.5 text-[13px] leading-snug text-tinta2" data-toca>
+            {pd.faltaTotal > 0
+              ? <>Según el plan, este mes {pd.toca.filter((x) => x.falta > 0).map((x) => <span key={x.id}><b className="text-tinta">{x.nombre} {eurR(x.falta)}</b></span>).reduce<React.ReactNode[]>((a, x, i) => (i ? [...a, ' y ', x] : [x]), [])}.</>
+              : <b className="text-sube">Los pagos de este mes según el plan ya están hechos ✓</b>}
+          </div>
         )}
       </button>
 
