@@ -10,13 +10,6 @@
     <link rel="icon" href="./icono.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icono-180.png" />
     <title>Cuentas</title>
-    <script>
-      try {
-        var t = localStorage.getItem('tema') || 'sistema'
-        if (t === 'oscuro' || (t === 'sistema' && matchMedia('(prefers-color-scheme: dark)').matches))
-          document.documentElement.classList.add('dark')
-      } catch (e) {}
-    </script>
   </head>
   <body>
     <div id="root"></div>

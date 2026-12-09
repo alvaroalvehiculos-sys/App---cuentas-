@@ -67,6 +67,15 @@ export default function App() {
     }
   }, [])
 
+  // La franja de la hora y la batería toma el color del fondo: oscuro en Inicio (cabecera oscura) y con el PIN
+  const oscuro = cerrada || vista === 'inicio'
+  useEffect(() => {
+    const color = oscuro && cfg ? '#0d2b36' : '#eef3f4'
+    document.documentElement.style.backgroundColor = color
+    document.body.style.backgroundColor = color
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', color)
+  }, [oscuro, cfg])
+
   const d: Datos | null = useMemo(
     () => (cfg && movsTodos && deudasTodas ? { cfg, movs: movsTodos.filter((m) => !m.borrado), deudas: deudasTodas.filter((x) => !x.borrado).sort((a, b) => a.orden - b.orden) } : null),
     [cfg, movsTodos, deudasTodas],
@@ -92,7 +101,7 @@ export default function App() {
   const p = { d, ui }
   return (
     <div className="flex h-dvh flex-col">
-      <main ref={cuerpo} className="flex-1 overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+104px)] pt-[calc(env(safe-area-inset-top)+14px)]">
+      <main ref={cuerpo} className="flex-1 overflow-y-auto bg-fondo pb-[calc(env(safe-area-inset-bottom)+104px)] pt-[calc(env(safe-area-inset-top)+14px)]">
         <div className="mx-auto max-w-[560px] px-[18px]">
           {vista === 'inicio' && <Inicio {...p} />}
           {vista === 'movimientos' && <Movimientos {...p} q={q} setQ={setQ} />}
