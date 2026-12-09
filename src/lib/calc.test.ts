@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Config, Deuda, Mov } from '../types'
-import { planDeudas, cierreDeMes, estadoDeudas, estadoFijos, estadoIngresos, gastoDeHoy, planMes, saldoConjunta, saldoCuenta, tono, presupuestos } from './calc'
+import { ahorro, planDeudas, cierreDeMes, estadoDeudas, estadoFijos, estadoIngresos, gastoDeHoy, planMes, saldoConjunta, saldoCuenta, tono, presupuestos } from './calc'
 import { configInicial } from './config'
 import { diaLargo, eur, moverMes, parseImporte } from './fmt'
 import { movimientosPegados } from './pegar'
@@ -111,6 +111,16 @@ describe('fijos en varios pagos', () => {
     const cinco = estadoFijos(c, [pago(), pago(), pago(), pago(), pago()], '2030-03')
     expect(cinco.filas.find((r) => r.i.id === 'limp')).toMatchObject({ hecho: true, falta: 0 })
     expect(cinco.pend).toBe(antes.pend - 150)
+  })
+})
+
+describe('ahorro', () => {
+  it('compara lo ahorrado con los objetivos', () => {
+    // la cuenta de ahorro parte de 150 y se apartan 1.350 más
+    const a = ahorro(cfg(), [mov({ categoria: 'Ahorro', importe: 1350 })])
+    expect(a.total).toBe(1500)
+    expect(a.objetivos.map((x) => [x.o, Math.round(x.p * 100), x.falta])).toEqual([[1000, 100, 0], [5000, 30, 3500], [10000, 15, 8500]])
+    expect(ahorro(cfg({ objetivosAhorro: [3000] }), []).objetivos).toEqual([{ o: 3000, p: 0.05, falta: 2850 }])
   })
 })
 

@@ -133,6 +133,8 @@ export interface Config {
   /** Momento exacto en que se escribió el saldo: lo apuntado ese día antes de ese momento ya está dentro de la cifra */
   saldoMomento?: string
   metas: Record<string, number>
+  /** Objetivos de ahorro, en euros (por ejemplo 1000, 5000, 10000) */
+  objetivosAhorro?: number[]
   saldos: Record<string, { saldo: number; fecha: string; momento?: string }>
   mod: number
 }

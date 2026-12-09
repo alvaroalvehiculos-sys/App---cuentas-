@@ -1,10 +1,11 @@
-import { Download } from 'lucide-react'
+import { Check, Download, PiggyBank } from 'lucide-react'
 import { BarraMes, Cabecera, TituloTarjeta } from '../components/filas'
-import { avisar, Vacio } from '../components/ui'
+import { avisar, Barra, HojaForm, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
-import { delMes, pasoBonito, suma } from '../lib/calc'
+import { cambiarConfig } from '../db'
+import { ahorro, delMes, pasoBonito, suma } from '../lib/calc'
 import { catDe, nombrePago } from '../lib/config'
-import { eurR, mesCorto, mesLargo, moverMes } from '../lib/fmt'
+import { eur, eurR, mesCorto, mesLargo, moverMes, parseImporte } from '../lib/fmt'
 import { aExcel } from '../lib/excel'
 
 export function descargar(nombre: string, texto: string | Uint8Array, tipo: string) {
@@ -37,6 +38,25 @@ export default function Resumen({ d, ui }: Props) {
   const dia = esEsteMes ? ui.hoy.slice(8) : '31'
   const variable = (mes: string, hasta: string) => delMes(movs, mes).reduce((a, m) => a + (m.tipo === 'gasto' && !m.fijo && !catDe(cfg, m.categoria).fx && !catDe(cfg, m.categoria).rol && m.fecha.slice(8) <= hasta ? m.importe : 0), 0)
   const ahora = variable(k, dia), antes = variable(moverMes(k, -1), dia)
+
+  const ah = ahorro(cfg, movs)
+  const siguiente = ah.objetivos.find((x) => x.p < 1)
+  const hojaObjetivos = () =>
+    ui.hoja(
+      <HojaForm
+        titulo="Objetivos de ahorro"
+        intro="Escribe las cantidades a las que queréis llegar, separadas por espacios. Por ejemplo: 1000 5000 10000."
+        campos={[{ k: 'o', etiqueta: 'Objetivos (€)', tipo: 'texto' }]}
+        inicial={{ o: ah.objetivos.map((x) => x.o).join(' ') }}
+        onGuardar={async (v) => {
+          const lista = String(v.o).split(/[\s;/]+/).filter(Boolean).map((t) => parseImporte(t.replace(/\.(?=\d{3}\b)/g, '')))
+          if (!lista.length || lista.some((n) => !(n > 0))) return 'Escribe cantidades en euros separadas por espacios, por ejemplo: 1000 5000 10000.'
+          await cambiarConfig({ objetivosAhorro: [...new Set(lista)].sort((a, b) => a - b).slice(0, 6) })
+          avisar('Objetivos guardados')
+        }}
+        onCerrar={ui.cerrar}
+      />,
+    )
 
   const meses = [5, 4, 3, 2, 1, 0].map((i) => moverMes(k, -i))
   const datos = meses.map((m) => ({ m, i: suma(delMes(movs, m), 'ingreso'), g: suma(delMes(movs, m), 'gasto') }))
@@ -117,6 +137,28 @@ export default function Resumen({ d, ui }: Props) {
           </svg>
         )}
         <div className="mt-2 flex gap-3.5 text-xs text-tinta2"><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[3px] bg-sube" />Ingresos</span><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[3px] bg-baja" />Gastos</span></div>
+      </div>
+      <div className="tarjeta" data-ahorro>
+        <TituloTarjeta derecha={<button className="enlace" onClick={hojaObjetivos}>Cambiar objetivos</button>}>Ahorro</TituloTarjeta>
+        <div className="flex items-center gap-3">
+          <span className="grid h-12 w-12 flex-none place-items-center rounded-2xl bg-sube/10 text-sube"><PiggyBank size={26} /></span>
+          <div className="min-w-0">
+            <div className="num text-[28px] font-extrabold leading-none tracking-tight">{eur(ah.total)}</div>
+            <div className="mt-1 text-[13px] text-tinta2">{siguiente ? <>ahorrados · faltan <b className="text-tinta">{eurR(siguiente.falta)}</b> para los {eurR(siguiente.o)}</> : 'ahorrados · ¡todos los objetivos conseguidos!'}</div>
+          </div>
+        </div>
+        <div className="mt-4 flex flex-col gap-3.5">
+          {ah.objetivos.map((x) => (
+            <div key={x.o}>
+              <div className="flex items-baseline justify-between gap-2 text-sm">
+                <b className="num flex items-center gap-1.5">{x.p >= 1 && <span className="grid h-5 w-5 place-items-center rounded-full bg-sube text-white"><Check size={13} strokeWidth={3.5} /></span>}{eurR(x.o)}</b>
+                <span className={`num font-bold ${x.p >= 1 ? 'text-sube' : 'text-tinta2'}`}>{x.p >= 1 ? 'Conseguido' : (x.p > 0 && x.p < 0.01 ? '<1' : Math.floor(x.p * 100)) + '%'}</span>
+              </div>
+              <div className="mt-1.5"><Barra p={x.p} color="#0f9f77" fondo="#e2efe9" alto={10} /></div>
+            </div>
+          ))}
+        </div>
+        <p className="nota mt-3">{ah.sinPoner ? 'Pon lo que hay hoy en la cuenta de ahorro tocándola en Inicio. Después, cada vez que apuntéis un gasto en la categoría Ahorro, sube solo.' : 'Es lo que hay en la cuenta de ahorro. Sube solo cada vez que apuntáis un gasto en la categoría Ahorro.'}</p>
       </div>
       <button className="btn-oscuro" onClick={() => { if (!movs.length) return avisar('Aún no hay movimientos'); descargar(`Cuentas ${ui.hoy}.xlsx`, aExcel(movs, (p) => nombrePago(cfg, p)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') }}><Download size={20} />Descargar para Excel</button>
       <p className="nota px-1">Baja todos los movimientos en una hoja de Excel (también se abre con Numbers): los ingresos en verde y los gastos en rojo claro.</p>

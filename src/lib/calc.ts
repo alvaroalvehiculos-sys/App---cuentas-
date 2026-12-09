@@ -45,6 +45,18 @@ export function saldoCuenta(cfg: Config, movs: Mov[], id: string): number | null
   return toca ? r2(t) : null
 }
 
+export const OBJETIVOS_AHORRO = [1000, 5000, 10000]
+/** Lo ahorrado (lo que hay en las cuentas de ahorro, o lo apartado si no hay ninguna) frente a los objetivos */
+export function ahorro(cfg: Config, movs: Mov[]) {
+  const cuentas = cfg.cuentas.filter((c) => c.tipo === 'ahorro')
+  const cat = conRol(cfg, 'ahorro')
+  const total = cuentas.length
+    ? r2(cuentas.reduce((a, c) => a + (saldoCuenta(cfg, movs, c.id) ?? 0), 0))
+    : r2(movs.reduce((a, m) => a + (m.tipo === 'gasto' && !m.noSaldo && cat.has(m.categoria) ? m.importe : 0), 0))
+  const objetivos = [...(cfg.objetivosAhorro?.length ? cfg.objetivosAhorro : OBJETIVOS_AHORRO)].sort((a, b) => a - b)
+  return { total, sinPoner: cuentas.length > 0 && cuentas.every((c) => !cfg.saldos[c.id]), objetivos: objetivos.map((o) => ({ o, p: o > 0 ? Math.max(0, Math.min(1, total / o)) : 0, falta: Math.max(0, r2(o - total)) })) }
+}
+
 /** Lo gastado en el mes con una tarjeta de crédito (se cobra al mes siguiente) */
 export const gastoCredito = (movs: Mov[], id: string, k: string) =>
   delMes(movs, k).reduce((a, m) => a + (m.tipo === 'gasto' && m.pago === id ? m.importe : 0), 0)
