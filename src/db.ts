@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import { cierreDeMes } from './lib/calc'
 import { configInicial } from './lib/config'
+import { datosDemo, ES_DEMO } from './lib/demo'
 import { cifrar, descifrar, estaCifrado } from './lib/seguro'
 import type { Config, Deuda, Mov } from './types'
 
@@ -9,7 +10,8 @@ class Base extends Dexie {
   deudas!: Table<Deuda, string>
   ajustes!: Table<{ clave: string; valor: unknown }, string>
   constructor() {
-    super('cuentas2')
+    // El ejemplo («?demo») vive en una base de datos aparte: nunca toca los datos de verdad
+    super(ES_DEMO ? 'cuentas-demo' : 'cuentas2')
     this.version(1).stores({ movs: 'id, fecha', deudas: 'id', ajustes: 'clave' })
   }
 }
@@ -71,5 +73,17 @@ export async function importar(json: string): Promise<void> {
     await guardarConfig({ ...configInicial(), ...d.config })
   })
   // Si este móvil comparte, la copia recuperada pasa a ser lo que ven los dos
-  if (localStorage.getItem('nube')) localStorage.setItem('nube-subir', '1')
+  if (!ES_DEMO && localStorage.getItem('nube')) localStorage.setItem('nube-subir', '1')
+}
+
+/** Rellena el ejemplo desde cero con las cifras inventadas (solo con «?demo») */
+export async function sembrarDemo(): Promise<void> {
+  if (!ES_DEMO) return
+  const d = datosDemo()
+  await db.transaction('rw', db.movs, db.deudas, db.ajustes, async () => {
+    await Promise.all([db.movs.clear(), db.deudas.clear(), db.ajustes.clear()])
+    await db.movs.bulkPut(d.movs)
+    await db.deudas.bulkPut(d.deudas)
+    await db.ajustes.put({ clave: 'config', valor: d.config })
+  })
 }

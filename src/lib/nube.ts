@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react'
 import { db } from '../db'
 import type { Config, Deuda, Mov } from '../types'
 import { NUBE } from './nube-config'
+import { ES_DEMO } from './demo'
 
 const K = 'nube'
 export const K_SUBIR = 'nube-subir'
@@ -24,8 +25,8 @@ const deB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 
 // ---------- estado visible ----------
 export interface EstadoNube { conectada: boolean; email?: string; trabajando?: boolean; ultima?: number; error?: string }
-const leerSesion = (): Sesion | null => { try { return JSON.parse(localStorage.getItem(K) ?? 'null') } catch { return null } }
-const guardarSesion = (s: Sesion) => localStorage.setItem(K, JSON.stringify(s))
+const leerSesion = (): Sesion | null => { if (ES_DEMO) return null; try { return JSON.parse(localStorage.getItem(K) ?? 'null') } catch { return null } }
+const guardarSesion = (s: Sesion) => { if (!ES_DEMO) localStorage.setItem(K, JSON.stringify(s)) }
 let estado: EstadoNube = { conectada: !!leerSesion(), email: leerSesion()?.email }
 const oyentes = new Set<() => void>()
 function poner(c: Partial<EstadoNube>) { estado = { ...estado, ...c }; oyentes.forEach((f) => f()) }

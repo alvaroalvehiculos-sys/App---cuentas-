@@ -1,3 +1,4 @@
+import { ES_DEMO } from './demo'
 // Cifrado de la copia de seguridad (AES-GCM con clave sacada de la contraseña) y bloqueo con PIN.
 const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer)))
 const deB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
@@ -38,8 +39,9 @@ const K = 'pin'
 async function huella(pin: string, sal: string): Promise<string> {
   return b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sal + ':' + pin)))
 }
-export const hayPin = () => !!localStorage.getItem(K)
+export const hayPin = () => !ES_DEMO && !!localStorage.getItem(K)
 export async function ponerPin(pin: string) {
+  if (ES_DEMO) throw new Error('En el ejemplo no se puede poner PIN')
   const sal = b64(crypto.getRandomValues(new Uint8Array(12)))
   localStorage.setItem(K, sal + '.' + (await huella(pin, sal)))
 }

@@ -7,6 +7,7 @@ import { catDe } from '../lib/config'
 import { eur, fechaCorta, moverDia, r2 } from '../lib/fmt'
 import type { Mov, Tipo } from '../types'
 import { avisar, Hoja, IconoCat, Segmentos } from './ui'
+import { ES_DEMO } from '../lib/demo'
 
 export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | null; previo?: { tipo?: Tipo; cat?: string; pago?: string; quien?: string } }) {
   const { cfg } = d
@@ -61,7 +62,7 @@ export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | nu
     let texto = concepto.trim().slice(0, 120)
     if (esDeuda && deudaOk && !texto) texto = 'Pago a ' + (d.deudas.find((x) => x.id === deudaOk)?.nombre ?? '')
     await guardarMov({ ...(mov ?? {}), id: mov?.id, creado: mov?.creado, fecha, tipo, importe, categoria: cat!, concepto: texto, quien, pago: pagoOk, deuda: deudaOk ?? undefined }, cfg)
-    localStorage.setItem('quien', quien)
+    if (!ES_DEMO) localStorage.setItem('quien', quien)
     avisar(mov ? 'Cambios guardados' : `${tipo === 'gasto' ? 'Gasto' : 'Ingreso'} de ${eur(importe)} apuntado`)
     ui.setMesVista(fecha.slice(0, 7))
     ui.cerrar()

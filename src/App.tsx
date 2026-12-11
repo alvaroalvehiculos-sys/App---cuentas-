@@ -8,6 +8,7 @@ import type { Ui, Vista } from './ctx'
 import { db, guardarConfig, importarArchivo, leerConfig } from './db'
 import { sincronizar } from './lib/nube'
 import { hayNube } from './lib/nube-config'
+import { ES_DEMO } from './lib/demo'
 import { hayPin, pinCorrecto } from './lib/seguro'
 import { configInicial } from './lib/config'
 import { hoyISO, mesDe, parseImporte } from './lib/fmt'
@@ -124,6 +125,11 @@ export default function App() {
     <div className="min-h-dvh bg-fondo">
       <main className="pb-[calc(env(safe-area-inset-bottom)+104px)] pt-[calc(env(safe-area-inset-top)+30px)]">
         <div className="mx-auto max-w-[560px] px-[18px]">
+          {ES_DEMO && (
+            <p className="mb-3 rounded-2xl bg-amber-100 px-3 py-2 text-center text-[12.5px] font-semibold text-amber-900" data-demo>
+              Ejemplo con datos inventados. Toca lo que quieras: al volver a abrirlo empieza de nuevo.
+            </p>
+          )}
           {vista === 'inicio' && <Inicio {...p} />}
           {vista === 'movimientos' && <Movimientos {...p} q={q} setQ={setQ} />}
           {vista === 'presupuesto' && <Presupuesto {...p} />}
