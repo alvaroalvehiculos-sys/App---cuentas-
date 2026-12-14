@@ -141,9 +141,9 @@ export default function Ajustes({ d, ui }: Props) {
   const cargarCopia = async (f: File | undefined) => {
     if (!f) return
     try {
-      await importarArchivo(await f.text())
-      avisar('Copia recuperada')
-      ui.ir('inicio')
+      const tipo = await importarArchivo(await f.text())
+      avisar(tipo === 'plan' ? 'Plan actualizado. Lo demás no se ha tocado' : 'Copia recuperada')
+      ui.ir(tipo === 'plan' ? 'plan' : 'inicio')
     } catch (e) {
       avisar((e as Error).message)
     }

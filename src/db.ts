@@ -49,7 +49,43 @@ export async function exportar(contrasena?: string): Promise<string> {
   return contrasena ? cifrar(claro, contrasena) : claro
 }
 /** Recupera una copia; si está cifrada pide la contraseña */
-export async function importarArchivo(texto: string): Promise<void> {
+export async function importarArchivo(texto: string): Promise<'copia' | 'plan'> {
+  if (esPlan(texto)) {
+    await aplicarPlan(texto)
+    return 'plan'
+  }
+  await importarCopia(texto)
+  return 'copia'
+}
+const esPlan = (texto: string) => { try { const d = JSON.parse(texto); return d?.app === 'cuentas' && d.tipo === 'plan' } catch { return false } }
+
+/**
+ * Archivo de «solo el plan»: cambia hitos, títulos, mes a mes, reglas y el orden y la nota de las deudas.
+ * No toca movimientos, saldos, gastos fijos ni lo ya pagado de cada deuda. Solo vale si ya hay datos en el móvil.
+ */
+export async function aplicarPlan(json: string): Promise<void> {
+  const d = JSON.parse(json)
+  const actual = await leerConfig()
+  if (!actual) throw new Error('Este archivo solo cambia el plan: primero tiene que haber datos en la app')
+  const cambio: Partial<Config> = {}
+  for (const k of ['hitos', 'calendario', 'reglas'] as const) if (Array.isArray(d.config?.[k])) cambio[k] = d.config[k]
+  for (const k of ['planTitulo', 'planSub'] as const) if (typeof d.config?.[k] === 'string') cambio[k] = d.config[k]
+  await db.transaction('rw', db.deudas, db.ajustes, async () => {
+    await guardarConfig({ ...actual, ...cambio })
+    for (const x of Array.isArray(d.deudas) ? d.deudas : []) {
+      const ya = await db.deudas.get(String(x.id))
+      if (!ya || ya.borrado) continue
+      await db.deudas.put({
+        ...ya,
+        ...(typeof x.orden === 'number' ? { orden: x.orden } : {}),
+        ...(typeof x.nota === 'string' ? { nota: x.nota } : {}),
+        ...(typeof x.nombre === 'string' ? { nombre: x.nombre } : {}),
+        mod: Date.now(),
+      })
+    }
+  })
+}
+async function importarCopia(texto: string): Promise<void> {
   if (!estaCifrado(texto)) return importar(texto)
   const c = window.prompt('Esta copia está protegida. Escribe su contraseña:')
   if (c == null) throw new Error('No se ha recuperado nada')
