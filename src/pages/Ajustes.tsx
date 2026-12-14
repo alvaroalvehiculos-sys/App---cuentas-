@@ -10,6 +10,8 @@ import { COLORES, COLORES_CUENTA } from '../lib/config'
 import { aTexto, eur, fechaCorta, mesDe, mesNombre, parseImporte } from '../lib/fmt'
 import { hayNube } from '../lib/nube-config'
 import { movimientosPegados } from '../lib/pegar'
+import { instruccionesPlan, planPegado, textoDePlan } from '../lib/planArchivo'
+import { aplicarPlan } from '../db'
 import type { Categoria, Cuenta, Tipo } from '../types'
 import { descargar } from './Resumen'
 
@@ -153,6 +155,13 @@ export default function Ajustes({ d, ui }: Props) {
     <div className="flex flex-col gap-3.5">
       <button className="flex h-[38px] items-center gap-1 self-start rounded-xl bg-white pl-2 pr-3 text-sm font-semibold" onClick={() => ui.ir('inicio')}><ChevronLeft size={20} />Inicio</button>
       <Cabecera sobre="Vuestros datos y cómo funciona la app" titulo="Ajustes" />
+
+      <div className="tarjeta flex flex-col gap-2.5" data-aldia>
+        <TituloTarjeta>Poner al día</TituloTarjeta>
+        <p className="nota -mt-2">Cuando cambie el plan o queráis cuadrar con el banco. No borra nada de lo apuntado.</p>
+        <button className="btn-verde" onClick={() => ui.hoja(<HojaSaldos d={d} ui={ui} />)}>Poner el dinero de cada cuenta</button>
+        <button className="btn-oscuro" onClick={() => ui.hoja(<HojaPlan d={d} ui={ui} />)}>Cargar un plan nuevo</button>
+      </div>
 
       <div className="tarjeta">
         <TituloTarjeta>Lo principal</TituloTarjeta>
@@ -300,6 +309,96 @@ function HojaPegar({ d, ui }: Props) {
         <textarea className="campo py-3 text-[13px]" rows={8} placeholder="Pega aquí" value={texto} onChange={(e) => { setTexto(e.target.value); setError('') }} />
         <div className="min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
         <button className="btn-oscuro" disabled={!texto.trim()} onClick={traer}>Traer movimientos</button>
+      </div>
+    </Hoja>
+  )
+}
+
+/** Todas las cuentas en una pantalla: se escribe lo que marca cada una hoy */
+function HojaSaldos({ d, ui }: Props) {
+  const { cfg } = d
+  const cuentas = cfg.cuentas.filter((c) => c.tipo !== 'credito')
+  const [v, setV] = useState<Record<string, string>>({})
+  const [error, setError] = useState('')
+  const guardar = async () => {
+    const ahora = new Date().toISOString()
+    const cambio: Partial<typeof cfg> = {}
+    const saldos = { ...cfg.saldos }
+    let n = 0
+    for (const [k, t] of Object.entries(v)) {
+      if (!t.trim()) continue
+      const x = parseImporte(t)
+      if (!isFinite(x)) return setError('Escribe las cantidades en euros, por ejemplo 693,50.')
+      // Lo apuntado hoy hasta este momento ya va dentro de la cifra: no se vuelve a restar
+      if (k === 'conjunta') Object.assign(cambio, { saldoInicial: x, fechaInicial: ui.hoy, saldoMomento: ahora })
+      else saldos[k] = { saldo: x, fecha: ui.hoy, momento: ahora }
+      n++
+    }
+    if (!n) return setError('Escribe al menos una cantidad.')
+    await cambiarConfig({ ...cambio, saldos })
+    avisar(n === 1 ? 'Saldo actualizado' : `${n} saldos actualizados`)
+    ui.cerrar()
+  }
+  const fila = (k: string, nombre: string, ahora: string) => (
+    <div key={k}>
+      <label className="etiqueta" htmlFor={`sal-${k}`}>{nombre}</label>
+      <input id={`sal-${k}`} className="campo num" inputMode="decimal" placeholder={ahora} value={v[k] ?? ''} onChange={(e) => { setV({ ...v, [k]: e.target.value }); setError('') }} />
+    </div>
+  )
+  return (
+    <Hoja titulo="El dinero de cada cuenta" onCerrar={ui.cerrar}>
+      <div className="flex flex-col gap-3">
+        <p className="nota">Mira el banco y escribe lo que hay ahora mismo en cada una. Deja en blanco las que no quieras tocar. En gris ves lo que tenía apuntado la app.</p>
+        {fila('conjunta', 'Cuenta conjunta (€)', cfg.saldoInicial != null ? `Puesto: ${eur(cfg.saldoInicial)}` : 'Sin poner')}
+        {cuentas.map((c) => fila(c.id, `${c.nombre} (€)`, cfg.saldos[c.id] ? `Puesto: ${eur(cfg.saldos[c.id].saldo)}` : 'Sin poner'))}
+        <div className="min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
+        <button className="btn-verde" onClick={guardar}>Guardar</button>
+      </div>
+    </Hoja>
+  )
+}
+
+/** Cargar un plan: adjuntando el archivo (o el PDF preparado para la app) o pegando el texto */
+function HojaPlan({ d, ui }: Props) {
+  const archivo = useRef<HTMLInputElement>(null)
+  const [texto, setTexto] = useState('')
+  const [error, setError] = useState('')
+  const cargar = async (json: string) => {
+    try {
+      await aplicarPlan(json)
+      avisar('Plan actualizado. Lo demás no se ha tocado')
+      ui.cerrar()
+      ui.ir('plan')
+    } catch (e) {
+      setError(e instanceof SyntaxError ? 'El texto del plan está cortado o mal copiado. Cópialo entero otra vez.' : (e as Error).message)
+    }
+  }
+  return (
+    <Hoja titulo="Cargar un plan nuevo" onCerrar={ui.cerrar}>
+      <div className="flex flex-col gap-3">
+        <p className="nota">Cambia la meta, los hitos, el mes a mes y el orden de las deudas. No toca movimientos, saldos ni gastos fijos.</p>
+        <button className="btn-oscuro" onClick={() => archivo.current?.click()}>Adjuntar el archivo del plan</button>
+        <input
+          ref={archivo} type="file" accept=".json,.pdf,application/json,application/pdf" className="hidden"
+          onChange={async (e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (!f) return
+            try { await cargar(textoDePlan(new Uint8Array(await f.arrayBuffer()))) } catch (x) { setError((x as Error).message) }
+          }}
+        />
+        <p className="nota">Vale el archivo del plan o el PDF, si viene preparado para la app. O pega aquí el texto del plan:</p>
+        <textarea className="campo py-3 text-[13px]" rows={5} placeholder="Pega aquí el texto que empieza por {" value={texto} onChange={(e) => { setTexto(e.target.value); setError('') }} />
+        <div className="min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
+        <button className="btn-verde" disabled={!texto.trim()} onClick={() => { try { void cargar(planPegado(texto)) } catch (x) { setError((x as Error).message) } }}>Cargar el plan pegado</button>
+        <button
+          className="btn-claro"
+          onClick={async () => {
+            try { await navigator.clipboard.writeText(instruccionesPlan(d.deudas)); avisar('Copiado. Pégalo en el chat donde te hacen el plan') } catch { setError('No he podido copiar. Mantén pulsado y copia a mano.') }
+          }}
+        >
+          Copiar las instrucciones para quien me hace el plan
+        </button>
       </div>
     </Hoja>
   )

@@ -3,7 +3,7 @@ import { cierreDeMes } from './lib/calc'
 import { configInicial } from './lib/config'
 import { datosDemo, ES_DEMO } from './lib/demo'
 import { cifrar, descifrar, estaCifrado } from './lib/seguro'
-import type { Config, Deuda, Mov } from './types'
+import type { Config, Deuda, Hito, MesPlan, Mov } from './types'
 
 class Base extends Dexie {
   movs!: Table<Mov, string>
@@ -67,19 +67,27 @@ export async function aplicarPlan(json: string): Promise<void> {
   const d = JSON.parse(json)
   const actual = await leerConfig()
   if (!actual) throw new Error('Este archivo solo cambia el plan: primero tiene que haber datos en la app')
+  if (d?.app !== 'cuentas' || d.tipo !== 'plan') throw new Error('Eso no es un plan para esta app')
+  // Las deudas se pueden nombrar por su id o por su nombre tal como sale en la app
+  const todas = (await db.deudas.toArray()).filter((x) => !x.borrado)
+  const llano = (t: unknown) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+  const idDe = (ref: unknown): string | undefined => todas.find((x) => x.id === ref)?.id ?? todas.find((x) => llano(x.nombre) === llano(ref))?.id
   const cambio: Partial<Config> = {}
-  for (const k of ['hitos', 'calendario', 'reglas'] as const) if (Array.isArray(d.config?.[k])) cambio[k] = d.config[k]
+  if (Array.isArray(d.config?.hitos)) cambio.hitos = d.config.hitos.map((h: Hito) => { const { d: ref, ...resto } = h; const id = ref ? idDe(ref) : undefined; return id ? { ...resto, d: id } : resto })
+  if (Array.isArray(d.config?.calendario))
+    cambio.calendario = d.config.calendario.map((m: MesPlan) => ({ ...m, pagos: (m.pagos ?? []).flatMap((x) => { const id = idDe(x.d); return id ? [{ ...x, d: id }] : [] }) }))
+  if (Array.isArray(d.config?.reglas)) cambio.reglas = d.config.reglas
+  if (!Object.keys(cambio).length && !d.config?.planTitulo && !Array.isArray(d.deudas)) throw new Error('El plan viene vacío')
   for (const k of ['planTitulo', 'planSub'] as const) if (typeof d.config?.[k] === 'string') cambio[k] = d.config[k]
   await db.transaction('rw', db.deudas, db.ajustes, async () => {
     await guardarConfig({ ...actual, ...cambio })
     for (const x of Array.isArray(d.deudas) ? d.deudas : []) {
-      const ya = await db.deudas.get(String(x.id))
-      if (!ya || ya.borrado) continue
+      const ya = todas.find((t) => t.id === idDe(x.id ?? x.nombre))
+      if (!ya) continue
       await db.deudas.put({
         ...ya,
         ...(typeof x.orden === 'number' ? { orden: x.orden } : {}),
         ...(typeof x.nota === 'string' ? { nota: x.nota } : {}),
-        ...(typeof x.nombre === 'string' ? { nombre: x.nombre } : {}),
         mod: Date.now(),
       })
     }
