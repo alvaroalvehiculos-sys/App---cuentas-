@@ -1,6 +1,6 @@
 import {
   Baby, Briefcase, Building2, Bus, CalendarCheck, Car, CarFront, Cat, Coins, Dog, Dumbbell, Fuel, Gift, GraduationCap, HandHeart, Handshake, HeartPulse, House,
-  Landmark, PiggyBank, Pill, Plane, Receipt, Scissors, Shapes, ShieldCheck, Shirt, ShoppingCart, Smartphone, Sparkles, Tv, Undo2, Utensils, Wifi, Zap, X, createLucideIcon, type LucideIcon,
+  Landmark, Pencil, PiggyBank, Pill, Plane, Receipt, Scissors, Shapes, ShieldCheck, Shirt, ShoppingCart, Smartphone, Sparkles, Tv, Undo2, Utensils, Wifi, Zap, X, createLucideIcon, type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { deshacer, seriePasos } from '../db'
@@ -165,6 +165,8 @@ export function HojaForm(props: {
   textoBorrar?: string
   /** Botón secundario que no cierra la hoja (por ejemplo, abrir otra) */
   secundario?: { texto: string; accion: () => void }
+  /** Lápiz arriba a la izquierda: abre la edición de lo que se está viendo */
+  lapiz?: () => void
   onCerrar: () => void
 }) {
   const [v, setV] = useState<Valores>(props.inicial)
@@ -172,7 +174,7 @@ export function HojaForm(props: {
   const [confirmar, setConfirmar] = useState(false)
   const pon = (k: string, x: string | boolean) => setV((a) => ({ ...a, [k]: x }))
   return (
-    <Hoja titulo={props.titulo} onCerrar={props.onCerrar}>
+    <Hoja titulo={props.titulo} onCerrar={props.onCerrar} accion={props.lapiz ? <button className="grid h-[38px] w-[38px] place-items-center rounded-xl bg-white" onClick={props.lapiz} aria-label="Editar" data-editar><Pencil size={18} /></button> : undefined}>
       <div className="flex flex-col gap-3">
         {props.intro && <p className="nota">{props.intro}</p>}
         {props.campos.map((c) =>

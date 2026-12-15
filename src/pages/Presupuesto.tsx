@@ -60,7 +60,8 @@ export default function Presupuesto({ d, ui }: Props) {
           if (v.siempre && a !== i.a) await cambiarConfig((c) => ({ fijos: c.fijos.map((f) => (f.id === i.id ? { ...f, a } : f)) }))
           await pagarFijo(i, a, !!v.ya, String(v.q ?? '').trim().slice(0, 40))
         }}
-        secundario={{ texto: 'Cambiar o quitar este fijo', accion: () => hojaFijo(i) }}
+        secundario={{ texto: `Cambiar los ${eur(i.a)} previstos, o quitarlo`, accion: () => hojaFijo(i) }}
+        lapiz={() => hojaFijo(i)}
         onCerrar={ui.cerrar}
       />,
     )
@@ -116,7 +117,8 @@ export default function Presupuesto({ d, ui }: Props) {
           await guardarMov({ fecha, tipo: 'ingreso', importe: a, categoria: i.cat, concepto: i.n, quien: i.quien || quienUltimo(d), pago: 'conjunta', prev: i.id, noSaldo: !!v.ya }, cfg)
           avisar(i.n + (v.ya ? ' marcado como ya cobrado' : ' cobrado: ' + eur(a)))
         }}
-        secundario={{ texto: 'Cambiar o quitar este ingreso previsto', accion: () => hojaIngreso(cfg.ingresos.find((x) => x.id === i.id)) }}
+        secundario={{ texto: 'Cambiar lo previsto, o quitarlo', accion: () => hojaIngreso(cfg.ingresos.find((x) => x.id === i.id)) }}
+        lapiz={() => hojaIngreso(cfg.ingresos.find((x) => x.id === i.id))}
         onCerrar={ui.cerrar}
       />,
     )
