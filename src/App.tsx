@@ -1,11 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChartPie, CreditCard, Flag, House, List, Plus } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ChartPie, CreditCard, Flag, House, List, Plus, Undo2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import HojaMov from './components/HojaMov'
 import { FormNube } from './components/Nube'
-import { Avisos } from './components/ui'
+import { avisar, Avisos } from './components/ui'
 import type { Ui, Vista } from './ctx'
-import { db, guardarConfig, importarArchivo, leerConfig } from './db'
+import { cuantosPasos, db, deshacer, guardarConfig, importarArchivo, leerConfig, suscribirPasos } from './db'
 import { sincronizar } from './lib/nube'
 import { hayNube } from './lib/nube-config'
 import { ES_DEMO } from './lib/demo'
@@ -155,8 +155,29 @@ export default function App() {
       <button className="fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] right-5 z-20 grid h-16 w-16 place-items-center rounded-full bg-petroleo text-white shadow-[0_8px_20px_#0d2b364d]" onClick={() => ui.mov()} aria-label="Añadir gasto o ingreso">
         <Plus size={28} strokeWidth={2.6} />
       </button>
+      {!hoja && <Deshacer />}
       {hoja}
       <Avisos />
+    </div>
+  )
+}
+
+/** Botón de «volver atrás», como en Excel: aparece arriba en cuanto se cambia algo y deshace el último paso */
+function Deshacer() {
+  const n = useSyncExternalStore(suscribirPasos, cuantosPasos)
+  const [ocupado, setOcupado] = useState(false)
+  if (!n) return null
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+3px)] z-20 flex justify-center">
+      <button
+        className="pointer-events-auto flex h-[30px] items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-bold text-tinta shadow-[0_3px_12px_#0d2b3633]"
+        disabled={ocupado}
+        onClick={async () => { setOcupado(true); const t = await deshacer(); setOcupado(false); if (t) avisar('Deshecho: ' + t) }}
+        aria-label="Deshacer el último paso"
+        data-deshacer
+      >
+        <Undo2 size={16} strokeWidth={2.6} />Deshacer{n > 1 ? ` (${n})` : ''}
+      </button>
     </div>
   )
 }

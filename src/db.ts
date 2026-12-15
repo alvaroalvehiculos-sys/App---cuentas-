@@ -22,10 +22,32 @@ export async function leerConfig(): Promise<Config | null> {
   const v = (await db.ajustes.get('config'))?.valor as Config | undefined
   return v ? { ...configInicial(), ...v } : null
 }
+// ---------- Deshacer: los últimos pasos de esta sesión, del más reciente al más antiguo ----------
+interface Paso { texto: string; deshacer: () => Promise<unknown> }
+let pasos: Paso[] = []
+const oyentes = new Set<() => void>()
+const avisarPasos = () => oyentes.forEach((f) => f())
+const apuntarPaso = (texto: string, deshacer: Paso['deshacer']) => { pasos = [...pasos.slice(-29), { texto, deshacer }]; avisarPasos() }
+export const olvidarPasos = () => { pasos = []; avisarPasos() }
+export const suscribirPasos = (f: () => void) => { oyentes.add(f); return () => { oyentes.delete(f) } }
+export const cuantosPasos = () => pasos.length
+/** Deshace el último paso y devuelve qué era, o null si no hay nada */
+export async function deshacer(): Promise<string | null> {
+  const p = pasos[pasos.length - 1]
+  if (!p) return null
+  pasos = pasos.slice(0, -1)
+  await p.deshacer()
+  avisarPasos()
+  return p.texto
+}
+const euros = (n: number) => n.toFixed(2).replace('.', ',') + ' €'
+
 export const guardarConfig = (c: Config) => db.ajustes.put({ clave: 'config', valor: { ...c, mod: Date.now() } })
 export async function cambiarConfig(cambio: Partial<Config> | ((c: Config) => Partial<Config>)) {
-  const c = (await leerConfig()) ?? configInicial()
+  const antes = await leerConfig()
+  const c = antes ?? configInicial()
   await guardarConfig({ ...c, ...(typeof cambio === 'function' ? cambio(c) : cambio) })
+  if (antes) apuntarPaso('el último cambio de ajustes', () => guardarConfig(antes))
 }
 
 export type MovNuevo = Omit<Mov, 'id' | 'mod' | 'creado'> & { id?: string; creado?: string }
@@ -35,14 +57,30 @@ export async function guardarMov(m: MovNuevo, cfg?: Config): Promise<Mov> {
   // El cierre de mes solo se aplica al apuntar, no al corregir uno que ya se movió
   const final = limpio.id || limpio.fechaReal ? limpio : cierreDeMes(c, limpio)
   const mov: Mov = { ...final, id: final.id ?? nuevoId(), creado: final.creado ?? new Date().toISOString(), mod: Date.now() }
+  const antes = final.id ? await db.movs.get(final.id) : undefined
   await db.movs.put(mov)
+  const que = `${mov.concepto || mov.categoria} · ${euros(mov.importe)}`
+  apuntarPaso(antes ? 'el cambio en ' + que : que, () => (antes ? db.movs.put({ ...antes, mod: Date.now() }) : db.movs.update(mov.id, { borrado: true, mod: Date.now() })))
   return mov
 }
 /** No se borra de verdad: se marca, para que al sincronizar el otro móvil también lo quite */
-export const borrarMov = (id: string) => db.movs.update(id, { borrado: true, mod: Date.now() })
+export async function borrarMov(id: string) {
+  const antes = await db.movs.get(id)
+  await db.movs.update(id, { borrado: true, mod: Date.now() })
+  if (antes) apuntarPaso(`el borrado de ${antes.concepto || antes.categoria} · ${euros(antes.importe)}`, () => db.movs.put({ ...antes, borrado: undefined, mod: Date.now() }))
+}
 
-export const guardarDeuda = (d: Omit<Deuda, 'id' | 'mod'> & { id?: string }) => db.deudas.put({ ...d, id: d.id ?? nuevoId(), mod: Date.now() })
-export const borrarDeuda = (id: string) => db.deudas.update(id, { borrado: true, mod: Date.now() })
+export async function guardarDeuda(d: Omit<Deuda, 'id' | 'mod'> & { id?: string }) {
+  const id = d.id ?? nuevoId()
+  const antes = d.id ? await db.deudas.get(d.id) : undefined
+  await db.deudas.put({ ...d, id, mod: Date.now() })
+  apuntarPaso((antes ? 'el cambio en la deuda ' : 'la deuda ') + d.nombre, () => (antes ? db.deudas.put({ ...antes, mod: Date.now() }) : db.deudas.update(id, { borrado: true, mod: Date.now() })))
+}
+export async function borrarDeuda(id: string) {
+  const antes = await db.deudas.get(id)
+  await db.deudas.update(id, { borrado: true, mod: Date.now() })
+  if (antes) apuntarPaso('el borrado de la deuda ' + antes.nombre, () => db.deudas.put({ ...antes, borrado: undefined, mod: Date.now() }))
+}
 
 export async function exportar(contrasena?: string): Promise<string> {
   const claro = await exportarClaro()
@@ -64,6 +102,7 @@ const esPlan = (texto: string) => { try { const d = JSON.parse(texto); return d?
  * No toca movimientos, saldos, gastos fijos ni lo ya pagado de cada deuda. Solo vale si ya hay datos en el móvil.
  */
 export async function aplicarPlan(json: string): Promise<void> {
+  olvidarPasos()
   const d = JSON.parse(json)
   const actual = await leerConfig()
   if (!actual) throw new Error('Este archivo solo cambia el plan: primero tiene que haber datos en la app')
@@ -94,6 +133,7 @@ export async function aplicarPlan(json: string): Promise<void> {
   })
 }
 async function importarCopia(texto: string): Promise<void> {
+  olvidarPasos()
   if (!estaCifrado(texto)) return importar(texto)
   const c = window.prompt('Esta copia está protegida. Escribe su contraseña:')
   if (c == null) throw new Error('No se ha recuperado nada')
