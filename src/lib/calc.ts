@@ -61,6 +61,16 @@ export function ahorro(cfg: Config, movs: Mov[]) {
 export const gastoCredito = (movs: Mov[], id: string, k: string) =>
   delMes(movs, k).reduce((a, m) => a + (m.tipo === 'gasto' && m.pago === id ? m.importe : 0), 0)
 
+/**
+ * Lo que se lleva gastado con la tarjeta este mes. Si ese mes se ha puesto la cifra a mano (la que dice el banco),
+ * parte de ella y suma solo lo apuntado después.
+ */
+export function debeCredito(cfg: Config, movs: Mov[], id: string, k: string): number {
+  const s = cfg.saldos[id]
+  if (!s || !s.fecha.startsWith(k)) return r2(gastoCredito(movs, id, k))
+  return r2(s.saldo + delMes(movs, k).reduce((a, m) => a + (m.tipo === 'gasto' && m.pago === id && cuentaDesde(m, s.fecha, s.momento) ? m.importe : 0), 0))
+}
+
 // ---------- Gastos fijos ----------
 export const fijosDe = (cfg: Config, k: string) => cfg.fijos.filter((i) => (!i.desde || k >= i.desde) && (!i.hasta || k <= i.hasta))
 

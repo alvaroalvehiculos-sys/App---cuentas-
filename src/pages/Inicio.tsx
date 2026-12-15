@@ -5,7 +5,7 @@ import { avisar, Barra, HojaForm, IconoCat, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
 import { useNube } from '../lib/nube'
-import { haySaldo, planDeudas, estadoDeudas, estadoIngresos, gastoCredito, gastoDeHoy, ordenDesc, planMes, presupuestos, saldoCuenta, tono } from '../lib/calc'
+import { haySaldo, planDeudas, estadoDeudas, estadoIngresos, debeCredito, gastoDeHoy, ordenDesc, planMes, presupuestos, saldoCuenta, tono } from '../lib/calc'
 import { aTexto, cap, eur, eurR, eurS, fechaCorta, fechaLarga, mesCorto, mesNombre, moverMes, num2, parseImporte } from '../lib/fmt'
 import { cierreMes, cuandoToca, loQueViene, ritmoAhorro } from '../lib/vista'
 import { ES_DEMO } from '../lib/demo'
@@ -25,15 +25,20 @@ export default function Inicio({ d, ui }: Props) {
 
   const abrirCuenta = (c: Cuenta) => {
     if (c.tipo === 'credito') {
-      const g = gastoCredito(movs, c.id, mes)
+      const g = debeCredito(cfg, movs, c.id, mes)
       return ui.hoja(
         <HojaForm
           titulo={c.nombre}
-          intro={<>Este mes lleváis <b className="text-tinta">{eur(g)}</b> con esta tarjeta. Se cobra el mes que viene; no resta del saldo de la conjunta.</>}
-          campos={[]}
-          inicial={{}}
-          textoGuardar="Ver sus gastos"
-          onGuardar={() => { ui.buscar(c.nombre); ui.setMesVista(mes); ui.ir('movimientos') }}
+          intro={<>Este mes lleváis <b className="text-tinta">{eur(g)}</b> con esta tarjeta. Si el banco dice otra cifra, cámbiala aquí: lo que apuntéis después con la tarjeta se suma solo. Se cobra el mes que viene; no resta del saldo de la conjunta.</>}
+          campos={[{ k: 'saldo', etiqueta: 'Gastado con la tarjeta este mes (€)', tipo: 'importe' }]}
+          inicial={{ saldo: aTexto(g) }}
+          onGuardar={async (v) => {
+            const s = parseImporte(v.saldo)
+            if (!isFinite(s) || s < 0) return 'Escribe lo gastado en euros.'
+            await cambiarConfig((k) => ({ saldos: { ...k.saldos, [c.id]: { saldo: s, fecha: hoy, momento: new Date().toISOString() } } }))
+            avisar('Tarjeta actualizada')
+          }}
+          secundario={{ texto: 'Ver sus gastos', accion: () => { ui.cerrar(); ui.buscar(c.nombre); ui.setMesVista(mes); ui.ir('movimientos') } }}
           onCerrar={ui.cerrar}
         />,
       )
@@ -120,7 +125,7 @@ export default function Inicio({ d, ui }: Props) {
           <div className="grid grid-cols-2 gap-2">
             {cfg.cuentas.map((c) => {
               const cred = c.tipo === 'credito'
-              const s = cred ? gastoCredito(movs, c.id, mes) : saldoCuenta(cfg, movs, c.id)
+              const s = cred ? debeCredito(cfg, movs, c.id, mes) : saldoCuenta(cfg, movs, c.id)
               return (
                 <button key={c.id} className="min-w-0 rounded-[14px] bg-hero px-2.5 pb-2 pt-2.5 text-left" onClick={() => abrirCuenta(c)}>
                   <div className="flex items-center gap-1.5 truncate text-[11px] text-[#b9d3dc]"><i className="h-[7px] w-[7px] flex-none rounded-full" style={{ background: c.color }} />{c.nombre}</div>

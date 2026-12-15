@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Config, Deuda, Mov } from '../types'
-import { ahorro, planDeudas, cierreDeMes, estadoDeudas, estadoFijos, estadoIngresos, gastoDeHoy, planMes, saldoConjunta, saldoCuenta, tono, presupuestos } from './calc'
+import { ahorro, planDeudas, cierreDeMes, debeCredito, estadoDeudas, estadoFijos, estadoIngresos, gastoDeHoy, planMes, saldoConjunta, saldoCuenta, tono, presupuestos } from './calc'
 import { configInicial } from './config'
 import { diaLargo, eur, moverMes, parseImporte } from './fmt'
 import { movimientosPegados } from './pegar'
@@ -216,6 +216,13 @@ describe('utilidades', () => {
     const otra = movimientosPegados(texto, cfg(), deudas, r.nuevos.map((m, i) => ({ ...m, id: 'x' + i, mod: 1 })))
     expect(otra.nuevos).toHaveLength(0)
     expect(otra.repetidos).toBe(3)
+  })
+  it('la tarjeta parte de la cifra puesta a mano y suma lo de después', () => {
+    const c = { ...cfg(), saldos: { visa: { saldo: 900, fecha: '2030-03-10', momento: '2030-03-10T10:00:00.000Z' } } }
+    const ms = [mov({ fecha: '2030-03-05', importe: 40, pago: 'visa' }), mov({ fecha: '2030-03-12', importe: 25, pago: 'visa' }), mov({ fecha: '2030-04-02', importe: 60, pago: 'visa' })]
+    expect(debeCredito(c, ms, 'visa', '2030-03')).toBe(925)
+    expect(debeCredito(c, ms, 'visa', '2030-04')).toBe(60)
+    expect(debeCredito(cfg(), ms, 'visa', '2030-03')).toBe(65)
   })
   it('al volcar un extracto no repite lo que ya parece apuntado', () => {
     const ya = [mov({ fecha: '2030-03-09', importe: 88.40, categoria: 'Gastos de casa', concepto: 'Luz' }), mov({ fecha: '2030-03-02', importe: 601, categoria: 'Alquiler', concepto: 'Alquiler', fijo: 'alq' })]
