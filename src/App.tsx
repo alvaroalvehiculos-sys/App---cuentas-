@@ -234,9 +234,11 @@ export default function App() {
           })}
         </div>
       </nav>
-      <button className="fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] right-5 z-20 grid h-16 w-16 place-items-center rounded-full bg-petroleo text-white shadow-[0_8px_20px_#0d2b364d]" onClick={() => ui.mov()} aria-label="Añadir gasto o ingreso">
+      {vista !== 'plan' && vista !== 'deudas' && (
+        <button className="fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] right-5 z-20 grid h-16 w-16 place-items-center rounded-full bg-petroleo text-white shadow-[0_8px_20px_#0d2b364d]" onClick={() => ui.mov()} aria-label="Añadir gasto o ingreso">
         <Plus size={28} strokeWidth={2.6} />
       </button>
+      )}
       {hoja}
       <Avisos />
     </div>
