@@ -55,6 +55,9 @@ export default function App() {
   const gesto = useRef<{ x: number; y: number; t: number; modo: 'h' | null; dx: number } | null>(null)
   const [enGastos, setEnGastos] = useState<Vista>('movimientos')
   useEffect(() => { if (GASTOS.includes(vista)) setEnGastos(vista) }, [vista])
+  const alturas = useRef<Partial<Record<Vista, number>>>({})
+  const destino = useRef(0)
+  useLayoutEffect(() => { window.scrollTo(0, destino.current); destino.current = 0 }, [vista])
   const [vecina, setVecina] = useState<{ v: Vista; lado: 1 | -1; top: number } | null>(null)
 
   // Con PIN: se vuelve a bloquear si la app pasa más de dos minutos en segundo plano
@@ -126,9 +129,12 @@ export default function App() {
   const ui: Ui = {
     hoy,
     ir: (v) => {
-      setVista(v)
+      // Cada pantalla recuerda por dónde ibais: al volver a ella se queda en ese punto. Tocar la que ya está abierta sube arriba.
+      alturas.current[vista] = window.scrollY
+      destino.current = v === vista ? 0 : alturas.current[v] ?? 0
       setHoja(null)
-      window.scrollTo(0, 0)
+      if (v === vista) window.scrollTo(0, 0)
+      else setVista(v)
     },
     hoja: setHoja,
     cerrar: () => setHoja(null),
