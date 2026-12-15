@@ -10,6 +10,8 @@ import { avisar, Hoja } from './ui'
 export default function HojaExtracto({ d, ui }: Props) {
   const { cfg } = d
   const [lineas, setLineas] = useState<LineaBanco[] | null>(null)
+  // Un archivo ya preparado (con su columna de Tipo y Categoría) se trae tal cual, sin preguntar nada
+  const [preparado, setPreparado] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [yaPagado, setYaPagado] = useState(true)
   const [verTodo, setVerTodo] = useState(false)
@@ -30,11 +32,11 @@ export default function HojaExtracto({ d, ui }: Props) {
   const dudas = grupos.filter((g) => !g.sabia), sabidas = grupos.filter((g) => g.sabia)
   const prep = lineas ? prepararExtracto(lineas, cfg, yaPagado) : null
   let previa: ReturnType<typeof movimientosPegados> | null = null
-  try { previa = prep ? movimientosPegados(prep.tabla, cfg, d.deudas, [...d.movs, ...d.traspasos], true) : null } catch { previa = null }
+  try { previa = preparado ?? prep ? movimientosPegados(preparado ?? prep!.tabla, cfg, d.deudas, [...d.movs, ...d.traspasos], true) : null } catch { previa = null }
 
   const traer = async () => {
-    if (!prep || !previa) return
-    await cambiarConfig({ reglasBanco: prep.reglas })
+    if (!previa) return
+    if (prep) await cambiarConfig({ reglasBanco: prep.reglas })
     if (previa.nuevos.length) await traerMovs(previa.nuevos)
     avisar(`${previa.nuevos.length} movimientos traídos${previa.repetidos ? ` · ${previa.repetidos} ya estaban` : ''}`)
     ui.cerrar()
@@ -66,7 +68,18 @@ export default function HojaExtracto({ d, ui }: Props) {
   return (
     <Hoja titulo="Leer extracto del banco" onCerrar={ui.cerrar} alta>
       <div className="flex flex-col gap-3">
-        {!lineas ? (
+        {preparado && previa ? (
+          <>
+            <div className="rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13.5px] leading-snug text-tinta2" data-resumen-extracto>
+              Es un archivo ya preparado. Se van a traer <b className="text-tinta">{previa.nuevos.length}</b> movimientos.
+              {previa.repetidos > 0 && <> <b className="text-tinta">{previa.repetidos}</b> ya estaban apuntados y se saltan.</>}
+              {previa.malos > 0 && <> <b className="text-aviso">{previa.malos}</b> filas no se entienden (por ejemplo, una cuenta con otro nombre) y no se traen.</>}
+              {previa.nuevos.length > 0 && (previa.nuevos.some((m) => !m.noSaldo) ? ' Algunos cambiarán el saldo.' : ' No cambian ningún saldo.')}
+            </div>
+            <button className="btn-verde" disabled={!previa.nuevos.length} onClick={traer}>{previa.nuevos.length ? `Traer ${previa.nuevos.length} movimientos` : 'No hay nada nuevo que traer'}</button>
+            <button className="btn-claro" onClick={() => { setPreparado(null); setError('') }}>Elegir otro archivo</button>
+          </>
+        ) : !lineas ? (
           <>
             <p className="nota">En la app de vuestro banco, descargad los movimientos en formato <b>Excel o CSV</b> (no PDF) y adjuntad aquí el archivo. La app lo lee dentro del móvil: no sale a ningún sitio.</p>
             <p className="nota">Pone cada gasto en su categoría, os pregunta solo los que no conoce y se acuerda para la próxima vez. Lo que ya esté apuntado no se repite.</p>
@@ -105,7 +118,13 @@ export default function HojaExtracto({ d, ui }: Props) {
         <input ref={archivo} type="file" accept=".csv,.txt,text/csv,text/plain,application/vnd.ms-excel" className="hidden" data-archivo-banco onChange={async (e) => {
           const f = e.target.files?.[0]; e.target.value = ''
           if (!f) return
-          try { setLineas(leerExtracto(await f.text(), cfg, d.movs)); setError('') } catch (x) { setError((x as Error).message) }
+          try {
+            const t = await f.text()
+            const cab = (t.replace(/^\uFEFF/, '').split(/\r?\n/)[0] ?? '').toLowerCase()
+            if (/(^|[;,\t])"?tipo/.test(cab) && /categor/.test(cab)) { movimientosPegados(t, cfg, d.deudas, [], true); setPreparado(t); setLineas(null) }
+            else { setLineas(leerExtracto(t, cfg, d.movs)); setPreparado(null) }
+            setError('')
+          } catch (x) { setError((x as Error).message) }
         }} />
         <div className="min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
       </div>
