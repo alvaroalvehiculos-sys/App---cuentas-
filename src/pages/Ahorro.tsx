@@ -5,7 +5,7 @@ import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
 import { ordenDesc, pasoBonito, saldoCuenta } from '../lib/calc'
 import { aTexto, eur, eurR, mesCorto, mesDe, mesNombre, parseImporte } from '../lib/fmt'
-import { ritmoAhorro } from '../lib/vista'
+import { mesesEntre, ritmoAhorro } from '../lib/vista'
 
 export default function Ahorro({ d, ui }: Props) {
   const { cfg, movs } = d
@@ -79,9 +79,10 @@ export default function Ahorro({ d, ui }: Props) {
             <div key={x.o}>
               <div className="flex items-baseline justify-between gap-2 text-sm">
                 <b className="num flex items-center gap-1.5">{x.p >= 1 && <span className="grid h-5 w-5 place-items-center rounded-full bg-sube text-white"><Check size={13} strokeWidth={3.5} /></span>}{eurR(x.o)}</b>
-                <span className={`num font-bold ${x.p >= 1 ? 'text-sube' : 'text-tinta2'}`}>{x.p >= 1 ? 'Conseguido' : `faltan ${eurR(x.falta)} · ${x.p > 0 && x.p < 0.01 ? '<1' : Math.floor(x.p * 100)}%`}</span>
+                <span className={`num font-bold ${x.p >= 1 ? 'text-sube' : 'text-tinta2'}`}>{x.p >= 1 ? 'Conseguido' : `${x.p > 0 && x.p < 0.01 ? '<1' : Math.floor(x.p * 100)}% · faltan ${eurR(x.falta)}`}</span>
               </div>
               <div className="mt-1.5"><Barra p={x.p} color="#0f9f77" fondo="#e2efe9" alto={10} /></div>
+              {x.p < 1 && x.llega && <div className="mt-1 text-xs text-apagado">A vuestro ritmo, en <b className="text-tinta2">{mesNombre(x.llega)} de {x.llega.slice(0, 4)}</b> ({mesesEntre(mes, x.llega) <= 0 ? 'este mes' : mesesEntre(mes, x.llega) === 1 ? 'en 1 mes' : mesesEntre(mes, x.llega) < 24 ? `en ${mesesEntre(mes, x.llega)} meses` : `en unos ${Math.round(mesesEntre(mes, x.llega) / 12)} años`})</div>}
             </div>
           ))}
         </div>

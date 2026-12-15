@@ -138,6 +138,8 @@ describe('ahorro', () => {
     expect(r.siguiente?.o).toBe(1000)
     // faltan 300: 150 este mes y 150 el siguiente
     expect(r.llega).toBe('2030-04')
+    // 5.000: faltan 4.300 → 150 este mes y 28 meses más
+    expect(r.objetivos.map((x) => x.llega)).toEqual(['2030-04', '2032-07'])
     expect(r.meses.map((x) => x.v)).toEqual([0, 0, 0, 100, 200, 0])
   })
 })

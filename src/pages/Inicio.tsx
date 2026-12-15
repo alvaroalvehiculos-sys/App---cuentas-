@@ -224,10 +224,19 @@ export default function Inicio({ d, ui }: Props) {
           <span className="min-w-0 flex-1"><span className="block text-[13px] font-semibold text-apagado">Ahorro</span><b className="num block text-[22px] font-extrabold leading-tight tracking-tight">{eur(aho.total)}</b></span>
           <ChevronRight size={20} className="flex-none text-apagado" />
         </span>
-        {aho.siguiente && <>
-          <span className="mt-3 block"><Barra p={aho.siguiente.p} color="#0f9f77" fondo="#e2efe9" alto={9} minimo /></span>
-          <span className="mt-1.5 block text-[13px] text-tinta2">Faltan <b className="text-tinta">{eurR(aho.siguiente.falta)}</b> para los {eurR(aho.siguiente.o)}{aho.llega ? <> · llegáis en {mesNombre(aho.llega)}{aho.llega.slice(0, 4) !== hoy.slice(0, 4) ? ' de ' + aho.llega.slice(0, 4) : ''}</> : ''}</span>
-        </>}
+        <span className="mt-3 flex flex-col gap-2.5" data-ahorro-objetivos>
+          {aho.objetivos.map((x) => (
+            <span key={x.o} className="block">
+              <span className="flex items-baseline justify-between gap-2 text-[13.5px]">
+                <b className="num">{eurR(x.o)}</b>
+                <span className={`num font-bold ${x.p >= 1 ? 'text-sube' : 'text-tinta2'}`}>{x.p >= 1 ? 'Conseguido ✓' : (x.p > 0 && x.p < 0.01 ? '<1' : Math.floor(x.p * 100)) + '%'}</span>
+              </span>
+              <span className="mt-1 block"><Barra p={x.p} color="#0f9f77" fondo="#e2efe9" alto={9} minimo /></span>
+              {x.p < 1 && <span className="mt-1 block text-xs text-apagado">Faltan {eurR(x.falta)}{x.llega ? <> · llegáis en <b className="text-tinta2">{mesNombre(x.llega)} de {x.llega.slice(0, 4)}</b></> : ''}</span>}
+            </span>
+          ))}
+        </span>
+        {aho.media > 0 ? <span className="mt-2.5 block border-t border-linea pt-2.5 text-[12.5px] text-tinta2">Fechas calculadas con lo que apartáis ahora: unos <b className="text-tinta">{eurR(aho.media)} al mes</b>. Si apartáis más, llegáis antes.</span> : aho.objetivos.some((x) => x.p < 1) && <span className="mt-2.5 block border-t border-linea pt-2.5 text-[12.5px] text-tinta2">Cuando llevéis un mes entero apartando dinero, aquí saldrá en qué fecha llegáis a cada objetivo.</span>}
       </button>
       {cierre && (
         <button className="flex items-center gap-3 rounded-[22px] bg-white p-4 text-left" onClick={() => { ui.setMesVista(mesAnt); ui.ir('resumen') }} data-cierre-aviso>

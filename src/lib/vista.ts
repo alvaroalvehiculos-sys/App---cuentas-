@@ -254,11 +254,14 @@ export function ritmoAhorro(cfg: Config, movs: Mov[], hoy: string) {
   const siguiente = a.objetivos.find((x) => x.p < 1) ?? null
   // Lo que falta, contando con que este mes se aparta lo de siempre si aún no se ha hecho
   const esteMes = por.get(mes) ?? 0
-  let llega: string | null = null
-  if (siguiente && media > 0) {
-    const resto = siguiente.falta - Math.max(0, media - esteMes)
-    llega = resto <= 0.005 ? mes : moverMes(mes, Math.ceil(resto / media))
+  const cuando = (falta: number): string | null => {
+    if (falta <= 0.005 || !(media > 0)) return null
+    const resto = falta - Math.max(0, media - esteMes)
+    return resto <= 0.005 ? mes : moverMes(mes, Math.ceil(resto / media))
   }
+  const llega = siguiente ? cuando(siguiente.falta) : null
+  // Cada objetivo con el mes en que se alcanzaría al ritmo actual
+  const objetivos = a.objetivos.map((x) => ({ ...x, llega: cuando(x.falta) }))
   const previsto = (cfg.calendario ?? []).find((c) => c.m === mes)?.ahorro ?? null
-  return { ...a, meses, media, n: completos.length, esteMes: r2(esteMes), siguiente, llega, previsto }
+  return { ...a, objetivos, meses, media, n: completos.length, esteMes: r2(esteMes), siguiente, llega, previsto }
 }
