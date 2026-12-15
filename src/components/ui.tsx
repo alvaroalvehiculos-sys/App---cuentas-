@@ -8,18 +8,18 @@ import { catDe } from '../lib/config'
 import type { Config } from '../types'
 
 // Dibujos propios, con el mismo trazo que los demás
+// Un dedo con la uña pintada y el pincel
 const Unas = createLucideIcon('unas', [
-  ['path', { d: 'M10 2h4v7h-4z', key: 'a' }],
-  ['path', { d: 'M9 9h6v3H9z', key: 'b' }],
-  ['path', { d: 'M8 12h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z', key: 'c' }],
-  ['path', { d: 'M9.5 16v2.5', key: 'd' }],
+  ['path', { d: 'M4 22V12a5 5 0 0 1 10 0v10', key: 'a' }],
+  ['path', { d: 'M7 16.500V12a2 2 0 0 1 4 0v4.500z', fill: 'currentColor', key: 'b' }],
+  ['path', { d: 'M21.500 2.500l-3 3', key: 'c' }],
+  ['path', { d: 'M17.300 4.300l2.400 2.400-6.200 4.800z', fill: 'currentColor', key: 'd' }],
 ])
+// Una cara con barba frondosa
 const Barba = createLucideIcon('barba', [
-  ['path', { d: 'M5 8a7 7 0 0 1 14 0', key: 'a' }],
-  ['path', { d: 'M5 8v4c0 5.5 3 10 7 10s7-4.500 7-10V8', key: 'b' }],
-  ['path', { d: 'M5 11c2.500 0 4 .5 5 1.500c.8-.7 1.400-1 2-1s1.200.3 2 1c1-1 2.500-1.500 5-1.500', key: 'c' }],
-  ['path', { d: 'M10.500 15.500h3', key: 'd' }],
-  ['path', { d: 'M9 5.500h.01M15 5.500h.01', key: 'e' }],
+  ['path', { d: 'M6 9V8a6 6 0 0 1 12 0v1', key: 'a' }],
+  ['path', { d: 'M5.300 8.500c-1.800.6-2.800 2.300-2.800 4.500 0 1.500.5 2.500 1 3.500 0 1.700.9 2.800 2.200 3.300.9 1.300 2 2 3.300 2 .9.700 1.900.700 3 .700s2.100 0 3-.700c1.300 0 2.400-.700 3.300-2 1.300-.5 2.200-1.600 2.200-3.300.5-1 1-2 1-3.500 0-2.200-1-3.900-2.800-4.500-.5 1.700-1.900 2.800-3.700 2.800-.8 0-1.500.2-2 .7-.5-.5-1.200-.7-2-.7-1.800 0-3.200-1.100-3.700-2.800zM9.300 14.300h5.400a2.700 1.700 0 0 1-5.400 0z', fill: 'currentColor', stroke: 'none', fillRule: 'evenodd', key: 'b' }],
+  ['path', { d: 'M10 6.500h.01M14 6.500h.01', key: 'c' }],
 ])
 
 export const ICONOS: Record<string, LucideIcon> = {
