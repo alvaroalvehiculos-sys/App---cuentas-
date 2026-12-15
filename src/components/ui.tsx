@@ -1,17 +1,33 @@
 import {
   Baby, Briefcase, Building2, Bus, CalendarCheck, Car, CarFront, Cat, Coins, Dog, Dumbbell, Fuel, Gift, GraduationCap, HandHeart, Handshake, HeartPulse, House,
-  Landmark, PiggyBank, Pill, Plane, Receipt, Shapes, ShieldCheck, Shirt, ShoppingCart, Smartphone, Sparkles, Tv, Undo2, Utensils, Wifi, Zap, X, type LucideIcon,
+  Landmark, PiggyBank, Pill, Plane, Receipt, Scissors, Shapes, ShieldCheck, Shirt, ShoppingCart, Smartphone, Sparkles, Tv, Undo2, Utensils, Wifi, Zap, X, createLucideIcon, type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { deshacer, seriePasos } from '../db'
 import { catDe } from '../lib/config'
 import type { Config } from '../types'
 
+// Dibujos propios, con el mismo trazo que los demás
+const Unas = createLucideIcon('unas', [
+  ['path', { d: 'M10 2h4v7h-4z', key: 'a' }],
+  ['path', { d: 'M9 9h6v3H9z', key: 'b' }],
+  ['path', { d: 'M8 12h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z', key: 'c' }],
+  ['path', { d: 'M9.5 16v2.5', key: 'd' }],
+])
+const Barba = createLucideIcon('barba', [
+  ['path', { d: 'M5 8a7 7 0 0 1 14 0', key: 'a' }],
+  ['path', { d: 'M5 8v4c0 5.5 3 10 7 10s7-4.500 7-10V8', key: 'b' }],
+  ['path', { d: 'M5 11c2.500 0 4 .5 5 1.500c.8-.7 1.400-1 2-1s1.200.3 2 1c1-1 2.500-1.500 5-1.500', key: 'c' }],
+  ['path', { d: 'M10.500 15.500h3', key: 'd' }],
+  ['path', { d: 'M9 5.500h.01M15 5.500h.01', key: 'e' }],
+])
+
 export const ICONOS: Record<string, LucideIcon> = {
   'shopping-cart': ShoppingCart, fuel: Fuel, utensils: Utensils, shirt: Shirt, dog: Dog, cat: Cat, baby: Baby, 'heart-pulse': HeartPulse, pill: Pill, gift: Gift,
   handshake: Handshake, shapes: Shapes, 'building-2': Building2, house: House, car: Car, bus: Bus, plane: Plane, zap: Zap, wifi: Wifi, sparkles: Sparkles, dumbbell: Dumbbell,
   'shield-check': ShieldCheck, receipt: Receipt, tv: Tv, landmark: Landmark, smartphone: Smartphone, 'piggy-bank': PiggyBank, 'graduation-cap': GraduationCap,
   briefcase: Briefcase, 'car-front': CarFront, 'hand-heart': HandHeart, 'undo-2': Undo2, coins: Coins, 'calendar-check': CalendarCheck,
+  tijeras: Scissors, unas: Unas, barba: Barba,
 }
 
 export function Icono(props: { ic: string; c: string; t?: number }) {
