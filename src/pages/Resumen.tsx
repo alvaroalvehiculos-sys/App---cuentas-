@@ -1,12 +1,13 @@
 import { Check, Download, PiggyBank } from 'lucide-react'
 import { BarraMes, Cabecera, TituloTarjeta } from '../components/filas'
-import { avisar, Barra, HojaForm, Vacio } from '../components/ui'
+import { avisar, Barra, HojaForm, IconoCat, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
 import { ahorro, delMes, pasoBonito, suma } from '../lib/calc'
 import { catDe, nombrePago } from '../lib/config'
-import { eur, eurR, mesCorto, mesLargo, moverMes, parseImporte } from '../lib/fmt'
+import { eur, eurR, fechaCorta, mesCorto, mesLargo, moverMes, parseImporte } from '../lib/fmt'
 import { aExcel } from '../lib/excel'
+import { comparaCategorias, desdeElPrincipio, resumenAnual } from '../lib/vista'
 
 export function descargar(nombre: string, texto: string | Uint8Array, tipo: string) {
   const url = URL.createObjectURL(new Blob([texto as BlobPart], { type: tipo }))
@@ -38,6 +39,10 @@ export default function Resumen({ d, ui }: Props) {
   const dia = esEsteMes ? ui.hoy.slice(8) : '31'
   const variable = (mes: string, hasta: string) => delMes(movs, mes).reduce((a, m) => a + (m.tipo === 'gasto' && !m.fijo && !catDe(cfg, m.categoria).fx && !catDe(cfg, m.categoria).rol && m.fecha.slice(8) <= hasta ? m.importe : 0), 0)
   const ahora = variable(k, dia), antes = variable(moverMes(k, -1), dia)
+  const cats = comparaCategorias(cfg, movs, k, dia).slice(0, 6)
+  const anio = k.slice(0, 4)
+  const anual = resumenAnual(movs, anio)
+  const desde = desdeElPrincipio(cfg, d.deudas, movs, ui.hoy)
 
   const ah = ahorro(cfg, movs)
   const siguiente = ah.objetivos.find((x) => x.p < 1)
@@ -100,6 +105,15 @@ export default function Resumen({ d, ui }: Props) {
             En el día a día lleváis <b className="num text-tinta">{eurR(ahora)}</b>{esEsteMes ? ' a día ' + Number(dia) : ''}. {mesLargo(moverMes(k, -1)).split(' ')[0].replace(/^./, (c) => c.toUpperCase())} {esEsteMes ? 'a estas alturas iba' : 'fueron'} <b className="num text-tinta">{eurR(antes)}</b>:{' '}
             <b className={ahora <= antes ? 'text-sube' : 'text-baja'}>{ahora <= antes ? eurR(antes - ahora) + ' menos' : eurR(ahora - antes) + ' más'}</b>.
           </p>
+          <div className="mt-2.5 border-t border-linea pt-1" data-cats>
+            {cats.map((x) => (
+              <div key={x.cat} className="flex items-center gap-2.5 border-linea py-2 [&+&]:border-t">
+                <IconoCat cfg={cfg} cat={x.cat} t={32} />
+                <span className="min-w-0 flex-1"><span className="block truncate text-[14.5px] font-semibold">{x.cat}</span><span className="num block text-xs text-apagado">{eurR(x.ahora)} · antes {eurR(x.antes)}</span></span>
+                <b className={`num whitespace-nowrap text-[13.5px] ${Math.abs(x.dif) < 0.5 ? 'text-apagado' : x.dif > 0 ? 'text-baja' : 'text-sube'}`}>{Math.abs(x.dif) < 0.5 ? 'igual' : (x.dif > 0 ? '▲ ' : '▼ ') + eurR(Math.abs(x.dif))}</b>
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {cfg.personas.length > 1 && totalQuien > 0 && (
@@ -138,6 +152,36 @@ export default function Resumen({ d, ui }: Props) {
         )}
         <div className="mt-2 flex gap-3.5 text-xs text-tinta2"><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[3px] bg-sube" />Ingresos</span><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[3px] bg-baja" />Gastos</span></div>
       </div>
+      {anual.meses > 1 && (
+        <div className="tarjeta" data-anual>
+          <TituloTarjeta>Lo que va de {anio}</TituloTarjeta>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5"><div className="text-[11.5px] font-semibold text-apagado">Ha entrado</div><b className="num block text-[15px] text-sube">{eurR(anual.ingresos)}</b></div>
+            <div className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5"><div className="text-[11.5px] font-semibold text-apagado">Ha salido</div><b className="num block text-[15px] text-baja">{eurR(anual.gastos)}</b></div>
+            <div className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5"><div className="text-[11.5px] font-semibold text-apagado">Balance</div><b className="num block text-[15px]">{eurR(anual.ingresos - anual.gastos).replace('-', '−')}</b></div>
+          </div>
+          <div className="mt-3.5 text-[13px] font-semibold text-apagado">En qué se os va más</div>
+          <div className="mt-2 flex flex-col gap-2.5">
+            {anual.top.map((x) => (
+              <div key={x.cat}>
+                <div className="flex items-baseline justify-between gap-2 text-sm"><span className="truncate font-semibold">{x.cat}</span><b className="num whitespace-nowrap">{eurR(x.v)} <span className="font-medium text-apagado">· {eurR(x.v / anual.meses)}/mes</span></b></div>
+                <div className="mt-1"><Barra p={anual.top[0].v ? x.v / anual.top[0].v : 0} color={catDe(cfg, x.cat).c} alto={8} /></div>
+              </div>
+            ))}
+          </div>
+          <p className="nota mt-2.5">Cuenta los {anual.meses} meses de {anio} que tenéis apuntados.</p>
+        </div>
+      )}
+      {desde && (desde.deudaPagada > 0 || desde.apartado > 0) && (
+        <div className="tarjeta" data-desde>
+          <TituloTarjeta>Desde que empezasteis</TituloTarjeta>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-[14px] bg-[#e6f5ef] px-3 py-3"><div className="text-xs font-semibold text-tinta2">Deuda quitada</div><b className="num mt-0.5 block text-[22px] font-extrabold tracking-tight text-sube">{eurR(desde.deudaPagada)}</b>{desde.deudaIni > 0 && <div className="text-xs text-tinta2">el {Math.round((desde.deudaPagada / desde.deudaIni) * 100)}% del total</div>}</div>
+            <div className="rounded-[14px] bg-[#e6f5ef] px-3 py-3"><div className="text-xs font-semibold text-tinta2">Apartado para ahorro</div><b className="num mt-0.5 block text-[22px] font-extrabold tracking-tight text-sube">{eurR(desde.apartado)}</b><div className="text-xs text-tinta2">apuntado en Ahorro</div></div>
+          </div>
+          <p className="nota mt-2.5">Lleváis {desde.meses === 1 ? '1 mes' : `${desde.meses} meses`} apuntando, desde el {fechaCorta(desde.primero)} de {desde.primero.slice(0, 4)}.</p>
+        </div>
+      )}
       <div className="tarjeta" data-ahorro>
         <TituloTarjeta derecha={<button className="enlace" onClick={hojaObjetivos}>Cambiar objetivos</button>}>Ahorro</TituloTarjeta>
         <div className="flex items-center gap-3">

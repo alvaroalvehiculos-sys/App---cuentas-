@@ -1,4 +1,4 @@
-import { CalendarCheck, CloudAlert, CloudCheck, SlidersHorizontal } from 'lucide-react'
+import { CalendarCheck, CloudAlert, CloudCheck, SlidersHorizontal, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { FilaMov, Pildora, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, HojaForm, IconoCat, Vacio } from '../components/ui'
@@ -7,6 +7,7 @@ import { cambiarConfig } from '../db'
 import { useNube } from '../lib/nube'
 import { haySaldo, planDeudas, estadoDeudas, estadoIngresos, gastoCredito, gastoDeHoy, ordenDesc, planMes, presupuestos, saldoCuenta, tono } from '../lib/calc'
 import { aTexto, cap, eur, eurR, eurS, fechaCorta, fechaLarga, mesCorto, mesNombre, moverMes, num2, parseImporte } from '../lib/fmt'
+import { loQueViene } from '../lib/vista'
 import type { Cuenta } from '../types'
 
 export default function Inicio({ d, ui }: Props) {
@@ -68,6 +69,10 @@ export default function Inicio({ d, ui }: Props) {
   const ultimos = [...movs].sort(ordenDesc).slice(0, 5)
   const colorPlan = plan.estado === 'mal' ? '#e0533d' : plan.estado === 'ojo' ? '#d98a12' : '#0f9f77'
   const frac = plan.libre > 0 ? Math.min(1, plan.diasQuedan / plan.diasMes) : 1
+  const viene = loQueViene(cfg, d.deudas, movs, hoy)
+  const pasos = [...viene.cobros.map((x) => ({ ...x, entra: true })), ...viene.recibos.map((x) => ({ ...x, entra: false }))]
+  const [todoViene, setTodoViene] = useState(false)
+  const irPresu = () => { ui.setMesVista(mes); ui.ir('presupuesto') }
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -199,6 +204,47 @@ export default function Inicio({ d, ui }: Props) {
           {empiezaAqui && (
             <p className="nota mt-3 border-t border-linea pt-3">Empezasteis a apuntar el {fechaCorta(cfg.fechaInicial!)}. Lo gastado antes ya está descontado del saldo. Si queréis ver en qué se fue, apuntadlo con su fecha (botón +, «Otro día»): no se resta otra vez.</p>
           )}
+        </div>
+      )}
+
+      {(viene.hay || viene.avisos.length > 0) && (
+        <div className="tarjeta" data-viene>
+          <TituloTarjeta derecha={viene.finMes < 0 ? <Pildora tono="mal">No llega</Pildora> : viene.meta != null ? <Pildora tono={viene.finMes >= viene.meta ? 'bien' : 'ojo'}>{viene.finMes >= viene.meta ? 'Llegáis a la meta' : 'Por debajo de la meta'}</Pildora> : undefined}>Lo que viene</TituloTarjeta>
+          {viene.hay && <>
+            <div className="text-[13px] font-semibold text-apagado">El día {viene.diasMes} quedarán en la conjunta</div>
+            <div className={`num mt-0.5 text-[30px] font-extrabold leading-tight tracking-tight ${viene.finMes < 0 ? 'text-baja' : ''}`} data-finmes>{E(Math.round(viene.finMes)).replace(',00', '')}</div>
+            <div className="mt-3 flex flex-col gap-1.5 rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13px] text-tinta2">
+              <Linea a="Saldo de hoy" b={E(viene.saldo)} />
+              {viene.entra > 0 && <Linea a="Falta por entrar" b={'+' + E(viene.entra)} />}
+              {viene.sale > 0 && <Linea a="Recibos que faltan" b={'−' + E(viene.sale)} />}
+              {viene.aDeudas > 0 && <Linea a="Pagos a deudas según el plan" b={'−' + E(viene.aDeudas)} />}
+              {viene.diario > 0 && <Linea a="Lo que queda del día a día" b={'−' + E(viene.diario)} />}
+              {viene.meta != null && <div className="border-t border-linea pt-1.5 text-[12.5px] leading-snug">La meta del plan es tener {eurR(viene.meta)}: {viene.finMes >= viene.meta ? <b className="text-sube">sobran {eurR(viene.finMes - viene.meta)}</b> : <b className="text-aviso">faltan {eurR(viene.meta - viene.finMes)}</b>}.</div>}
+            </div>
+          </>}
+          {viene.avisos.length > 0 && (
+            <div className={`flex flex-col gap-2 ${viene.hay ? 'mt-3' : ''}`} data-avisos>
+              {viene.avisos.map((a) => (
+                <button key={a.cat} className={`flex items-start gap-2 rounded-[14px] px-3 py-2.5 text-left text-[13.5px] leading-snug ${a.tipo === 'pasada' ? 'bg-baja/10 text-baja' : 'bg-aviso/10 text-aviso'}`} onClick={irPresu}>
+                  <TriangleAlert size={17} className="mt-px flex-none" />
+                  <span><b>{a.cat}</b>: {a.tipo === 'pasada' ? `os habéis pasado ${eurR(a.por)}.` : `a este ritmo se pasará unos ${eurR(a.por)}.`}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {pasos.length > 0 && (
+            <div className="mt-3 border-t border-linea pt-1">
+              {(todoViene ? pasos : pasos.slice(0, 4)).map((x) => (
+                <button key={(x.entra ? 'i' : 'f') + x.id} className="flex w-full items-center gap-2.5 border-linea py-2 text-left [&+&]:border-t" onClick={irPresu}>
+                  <IconoCat cfg={cfg} cat={x.cat} t={32} />
+                  <span className="min-w-0 flex-1"><span className="block truncate text-[14.5px] font-semibold">{x.n}</span><span className="block text-xs text-apagado">{x.entra ? 'Por cobrar' : 'Por pagar'}</span></span>
+                  <b className={`num whitespace-nowrap text-[14.5px] ${x.entra ? 'text-sube' : ''}`}>{x.entra ? '+' : '−'}{eurR(x.a)}</b>
+                </button>
+              ))}
+              {pasos.length > 4 && <button className="enlace mt-1.5" onClick={() => setTodoViene(!todoViene)}>{todoViene ? 'Ver menos' : `Ver los ${pasos.length}`}</button>}
+            </div>
+          )}
+          {viene.hay && <p className="nota mt-2.5">Es una previsión: cuenta con que entra y sale todo lo previsto{viene.diario > 0 ? ' y con que gastáis lo que queda del presupuesto' : ''}.</p>}
         </div>
       )}
 

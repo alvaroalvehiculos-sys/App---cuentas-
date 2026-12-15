@@ -6,6 +6,7 @@ import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
 import { estadoDeudas, planDeudas, saldoCuenta } from '../lib/calc'
 import { aTexto, cap, eurR, mesDe, mesLargo, mesNombre, parseImporte } from '../lib/fmt'
+import { mesesEntre, ritmoDeudas, simularPlan } from '../lib/vista'
 import type { Hito, MesPlan } from '../types'
 
 export default function Plan({ d, ui }: Props) {
@@ -21,6 +22,13 @@ export default function Plan({ d, ui }: Props) {
 
   const pd = planDeudas(cfg, d.deudas, d.movs, ui.hoy)
   const [todos, setTodos] = useState(false)
+  const ritmo = ritmoDeudas(d.deudas, d.movs, ui.hoy)
+  const base = simularPlan(cfg, d.deudas, d.movs, ui.hoy)
+  const [extra, setExtra] = useState(100)
+  const conExtra = base ? simularPlan(cfg, d.deudas, d.movs, ui.hoy, extra) : null
+  const gana = base && conExtra ? mesesEntre(conExtra, base) : 0
+  const difRitmo = base && ritmo?.fin ? mesesEntre(base, ritmo.fin) : null
+  const nMeses = (n: number) => (n === 1 ? '1 mes' : `${n} meses`)
   const cuentaAhorro = cfg.cuentas.find((c) => c.tipo === 'ahorro')
   const ahorroReal = cuentaAhorro ? saldoCuenta(cfg, d.movs, cuentaAhorro.id) : null
   const visibles = pd ? (todos ? pd.meses : pd.meses.filter((m) => m.m >= mes).slice(0, 4)) : []
@@ -84,7 +92,7 @@ export default function Plan({ d, ui }: Props) {
 
       {pd && (
         <div className="tarjeta" data-estemes>
-          <TituloTarjeta derecha={<span className={`pildora ${pd.atrasado ? 'bg-aviso/10 text-aviso' : 'bg-sube/10 text-sube'}`}>{pd.atrasado ? `${eurR(-pd.diferencia)} por detrás` : pd.faltaTotal <= 0 && pd.toca.length ? 'Mes cumplido' : 'Al día'}</span>}>{cap(mesNombre(mes))} según el plan</TituloTarjeta>
+          <TituloTarjeta derecha={<span className={`pildora ${pd.atrasado ? 'bg-aviso/10 text-aviso' : 'bg-sube/10 text-sube'}`}>{pd.atrasado ? `${eurR(-pd.diferencia)} por detrás` : pd.diferencia > 0.005 ? `${eurR(pd.diferencia)} por delante` : pd.faltaTotal <= 0 && pd.toca.length ? 'Mes cumplido' : 'Al día'}</span>}>{cap(mesNombre(mes))} según el plan</TituloTarjeta>
           {!pd.toca.length && <p className="text-sm leading-snug text-tinta2">{pd.actual?.nota || 'Este mes el plan no tiene pagos de deuda.'}</p>}
           {pd.toca.map((x) => {
             const total = Math.max(x.esteMes, x.falta), hecho = total - x.falta
@@ -101,6 +109,36 @@ export default function Plan({ d, ui }: Props) {
             <div className="mt-2 flex flex-col gap-1.5 rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13px] text-tinta2">
               {pd.actual?.sobra != null && <div className="flex justify-between gap-2"><span>Según el plan, este mes sobran</span><b className="text-tinta">{eurR(pd.actual.sobra)}</b></div>}
               {pd.actual?.ahorro != null && <div className="flex justify-between gap-2"><span>Ahorro previsto a fin de mes</span><b className="text-tinta">{eurR(pd.actual.ahorro)}{ahorroReal != null ? ` · hay ${eurR(ahorroReal)}` : ''}</b></div>}
+            </div>
+          )}
+        </div>
+      )}
+
+      {(base || (ritmo && ritmo.media > 0)) && (
+        <div className="tarjeta" data-vivo>
+          <TituloTarjeta derecha={difRitmo != null && ritmo!.media > 0 ? <span className={`pildora ${difRitmo > 0 ? 'bg-aviso/10 text-aviso' : 'bg-sube/10 text-sube'}`}>{difRitmo > 0 ? `${nMeses(difRitmo)} más tarde` : difRitmo < 0 ? `${nMeses(-difRitmo)} antes` : 'Como el plan'}</span> : undefined}>Cómo vais de verdad</TituloTarjeta>
+          {ritmo && ritmo.media > 0 ? (
+            <p className="text-[15px] leading-snug text-tinta2" data-ritmo>
+              {ritmo.n === 1 ? 'El mes pasado pagasteis' : `En los últimos ${ritmo.n} meses habéis pagado de media`} <b className="num text-tinta">{eurR(ritmo.media)}{ritmo.n > 1 ? ' al mes' : ''}</b> de deuda.
+              {ritmo.fin && ritmo.queda > 0 && <> A ese ritmo, acabáis en <b className="text-tinta">{mesNombre(ritmo.fin)} de {ritmo.fin.slice(0, 4)}</b>.</>}
+            </p>
+          ) : (
+            <p className="text-sm leading-snug text-tinta2">Cuando llevéis un mes entero apuntando pagos de deuda, aquí veréis a qué ritmo vais de verdad.</p>
+          )}
+          {base && (
+            <div className="mt-3 border-t border-linea pt-3" data-simula>
+              <div className="text-[15px] font-bold">¿Y si ponéis más cada mes?</div>
+              <div className="mt-2.5 grid grid-cols-4 gap-2">
+                {[50, 100, 200, 300].map((x) => (
+                  <button key={x} className={`num min-h-11 rounded-[13px] text-[14.5px] font-bold ${x === extra ? 'bg-tinta text-white' : 'bg-[#eef3f4] text-tinta'}`} aria-pressed={x === extra} onClick={() => setExtra(x)}>+{x} €</button>
+                ))}
+              </div>
+              <div className="mt-3 flex flex-col gap-1.5 rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13.5px] text-tinta2">
+                <div className="flex justify-between gap-2"><span>Con el plan tal cual</span><b className="whitespace-nowrap text-tinta">{mesLargo(base).toLowerCase()}</b></div>
+                {conExtra && <div className="flex justify-between gap-2"><span>Con {extra} € más al mes</span><b className="whitespace-nowrap text-tinta">{mesLargo(conExtra).toLowerCase()}</b></div>}
+                {conExtra && <div className="border-t border-linea pt-1.5 text-sm">{gana > 0 ? <b className="text-sube">Acabaríais {nMeses(gana)} antes.</b> : 'Con esa cantidad acabaríais el mismo mes.'}</div>}
+              </div>
+              <p className="nota mt-2">Sigue el mes a mes del plan y manda el dinero de más a la primera deuda de la lista. No cuenta intereses ni los préstamos que bajan solos con su cuota.</p>
             </div>
           )}
         </div>
