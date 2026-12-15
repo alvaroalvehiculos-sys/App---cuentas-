@@ -43,7 +43,7 @@ export const REGLAS_INICIALES = [
 ]
 
 export const COLORES = ['#0f9f77', '#e07a1f', '#d9468f', '#7a5af8', '#a0663a', '#1a9fc4', '#e11d48', '#c026d3', '#b45309', '#2f6fed', '#4a6470', '#d9a20f', '#0ea5a4', '#6366f1', '#475fa8', '#334155']
-export const COLORES_CUENTA = ['#f5c26b', '#8fb4ff', '#5fd0b8', '#ff9a87', '#c7a6ff', '#9be08a']
+export const COLORES_CUENTA = ['#f5c26b', '#8fb4ff', '#5fd0b8', '#ff9a87', '#c7a6ff', '#9be08a', '#ff8fc7', '#6fd3f7', '#ffd84d', '#ffb26b', '#b0bec5', '#ffffff']
 
 export function configInicial(): Config {
   return {

@@ -129,8 +129,8 @@ export default function Inicio({ d, ui }: Props) {
               const cred = c.tipo === 'credito'
               const s = cred ? debeCredito(cfg, movs, c.id, mes) : saldoCuenta(cfg, movs, c.id)
               return (
-                <button key={c.id} className="min-w-0 rounded-[14px] bg-hero px-2.5 pb-2 pt-2.5 text-left" onClick={() => abrirCuenta(c)}>
-                  <div className="flex items-center gap-1.5 truncate text-[11px] text-[#b9d3dc]"><i className="h-[7px] w-[7px] flex-none rounded-full" style={{ background: c.color }} />{c.nombre}</div>
+                <button key={c.id} className="min-w-0 rounded-[14px] border-l-4 bg-hero px-2.5 pb-2 pt-2.5 text-left" style={{ borderLeftColor: c.color }} onClick={() => abrirCuenta(c)} data-cuenta>
+                  <div className="flex items-center gap-1.5 truncate text-[11px] text-[#b9d3dc]"><i className="h-[9px] w-[9px] flex-none rounded-full" style={{ background: c.color }} />{c.nombre}</div>
                   <div className="num mt-1 whitespace-nowrap text-[15px] font-bold">{s == null ? '—' : eurS(s)}</div>
                   <div className="mt-px truncate text-[10.5px] text-[#9fc0c9]">{cred ? `Se cobra en ${mesCorto(moverMes(mes, 1))}` : s == null ? 'Toca y ponlo' : c.tipo === 'ahorro' ? 'Colchón' : 'Cuenta personal'}</div>
                 </button>

@@ -75,13 +75,13 @@ export default function Ajustes({ d, ui }: Props) {
       <HojaForm
         titulo={c ? c.nombre : 'Nueva cuenta'}
         intro={c ? undefined : 'La cuenta conjunta ya está. Añade aquí las demás: una de ahorro, la personal de cada uno, una tarjeta de crédito…'}
-        campos={[{ k: 'n', etiqueta: 'Nombre (corto)', tipo: 'texto' }, ...(c ? [] : [{ k: 't', etiqueta: 'Qué es', tipo: 'select' as const, opciones: TIPOS_CUENTA }])]}
-        inicial={{ n: c?.nombre ?? '', t: c?.tipo ?? 'personal' }}
+        campos={[{ k: 'n', etiqueta: 'Nombre (corto)', tipo: 'texto' }, ...(c ? [] : [{ k: 't', etiqueta: 'Qué es', tipo: 'select' as const, opciones: TIPOS_CUENTA }]), { k: 'col', etiqueta: 'Color', tipo: 'color' as const, opciones: COLORES_CUENTA.map((x) => ({ v: x, t: x })) }]}
+        inicial={{ n: c?.nombre ?? '', t: c?.tipo ?? 'personal', col: c?.color ?? COLORES_CUENTA[cfg.cuentas.length % COLORES_CUENTA.length] }}
         onGuardar={async (v) => {
           const n = String(v.n).trim().slice(0, 24)
           if (!n) return 'Ponle un nombre.'
           await cambiarConfig((k) => ({
-            cuentas: c ? k.cuentas.map((x) => (x.id === c.id ? { ...x, nombre: n } : x)) : [...k.cuentas, { id: nuevoId().slice(0, 8), nombre: n, tipo: v.t as Cuenta['tipo'], color: COLORES_CUENTA[k.cuentas.length % COLORES_CUENTA.length] }],
+            cuentas: c ? k.cuentas.map((x) => (x.id === c.id ? { ...x, nombre: n, color: String(v.col) } : x)) : [...k.cuentas, { id: nuevoId().slice(0, 8), nombre: n, tipo: v.t as Cuenta['tipo'], color: String(v.col) }],
           }))
           avisar('Cuenta guardada')
         }}

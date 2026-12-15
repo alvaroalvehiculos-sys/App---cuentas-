@@ -148,7 +148,7 @@ export function Barra(props: { p: number; color: string; fondo?: string; alto?: 
 export interface CampoDef {
   k: string
   etiqueta: string
-  tipo: 'texto' | 'importe' | 'mes' | 'fecha' | 'check' | 'select' | 'area'
+  tipo: 'texto' | 'importe' | 'mes' | 'fecha' | 'check' | 'select' | 'area' | 'color'
   opciones?: { v: string; t: string }[]
   ayuda?: string
 }
@@ -184,7 +184,11 @@ export function HojaForm(props: {
           ) : (
             <div key={c.k}>
               <label className="etiqueta" htmlFor={'f-' + c.k}>{c.etiqueta}</label>
-              {c.tipo === 'select' ? (
+              {c.tipo === 'color' ? (
+                <div className="flex flex-wrap gap-2.5 pt-0.5" role="radiogroup" aria-label={c.etiqueta}>
+                  {(c.opciones ?? []).map((o) => <button key={o.v} type="button" role="radio" aria-checked={v[c.k] === o.v} aria-label={'Color ' + o.t} onClick={() => pon(c.k, o.v)} className={`h-9 w-9 rounded-full border border-black/10 ${v[c.k] === o.v ? 'ring-2 ring-tinta ring-offset-2 ring-offset-fondo' : ''}`} style={{ background: o.v }} />)}
+                </div>
+              ) : c.tipo === 'select' ? (
                 <select id={'f-' + c.k} className="campo" value={String(v[c.k] ?? '')} onChange={(e) => pon(c.k, e.target.value)}>
                   {c.opciones!.map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
                 </select>
