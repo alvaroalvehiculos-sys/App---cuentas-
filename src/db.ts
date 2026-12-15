@@ -27,7 +27,10 @@ interface Paso { texto: string; deshacer: () => Promise<unknown> }
 let pasos: Paso[] = []
 const oyentes = new Set<() => void>()
 const avisarPasos = () => oyentes.forEach((f) => f())
-const apuntarPaso = (texto: string, deshacer: Paso['deshacer']) => { pasos = [...pasos.slice(-29), { texto, deshacer }]; avisarPasos() }
+let serie = 0
+/** Sube cada vez que se apunta un paso nuevo: sirve para saber si el último aviso tiene algo que deshacer */
+export const seriePasos = () => serie
+const apuntarPaso = (texto: string, deshacer: Paso['deshacer']) => { serie++; pasos = [...pasos.slice(-29), { texto, deshacer }]; avisarPasos() }
 export const olvidarPasos = () => { pasos = []; avisarPasos() }
 export const suscribirPasos = (f: () => void) => { oyentes.add(f); return () => { oyentes.delete(f) } }
 export const cuantosPasos = () => pasos.length

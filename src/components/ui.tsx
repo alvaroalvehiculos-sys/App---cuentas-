@@ -2,7 +2,8 @@ import {
   Baby, Briefcase, Building2, Bus, CalendarCheck, Car, CarFront, Cat, Coins, Dog, Dumbbell, Fuel, Gift, GraduationCap, HandHeart, Handshake, HeartPulse, House,
   Landmark, PiggyBank, Pill, Plane, Receipt, Shapes, ShieldCheck, Shirt, ShoppingCart, Smartphone, Sparkles, Tv, Undo2, Utensils, Wifi, Zap, X, type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { deshacer, seriePasos } from '../db'
 import { catDe } from '../lib/config'
 import type { Config } from '../types'
 
@@ -58,14 +59,18 @@ export function Hoja(props: { titulo: string; onCerrar: () => void; children: Re
 export function avisar(texto: string) {
   window.dispatchEvent(new CustomEvent('aviso', { detail: texto }))
 }
+/** Aviso de abajo. Si lo último que se ha hecho se puede deshacer, trae una flecha para volver atrás; a los pocos segundos se va solo. */
 export function Avisos() {
-  const [texto, setTexto] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<{ texto: string; atras: boolean } | null>(null)
+  const vista = useRef(seriePasos())
   useEffect(() => {
     let id: ReturnType<typeof setTimeout>
     const oir = (e: Event) => {
-      setTexto((e as CustomEvent<string>).detail)
+      const atras = seriePasos() !== vista.current
+      vista.current = seriePasos()
+      setAviso({ texto: (e as CustomEvent<string>).detail, atras })
       clearTimeout(id)
-      id = setTimeout(() => setTexto(null), 2400)
+      id = setTimeout(() => setAviso(null), atras ? 6000 : 2400)
     }
     window.addEventListener('aviso', oir)
     return () => {
@@ -73,10 +78,17 @@ export function Avisos() {
       clearTimeout(id)
     }
   }, [])
-  if (!texto) return null
+  if (!aviso) return null
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+160px)] z-50 flex justify-center px-4" role="status">
-      <div className="animar-subir rounded-2xl bg-tinta px-4 py-2.5 text-center text-sm font-semibold text-white shadow-lg">✓ {texto}</div>
+      <div className="animar-subir flex items-center gap-2.5 rounded-2xl bg-tinta py-2 pl-4 pr-2 text-sm font-semibold text-white shadow-lg">
+        <span className="py-0.5 pr-2">✓ {aviso.texto}</span>
+        {aviso.atras && (
+          <button className="pointer-events-auto flex h-9 flex-none items-center gap-1.5 rounded-xl bg-white/15 px-3 text-[13px] font-bold" onClick={async () => { const t = await deshacer(); if (t) avisar('Deshecho: ' + t) }} aria-label="Deshacer" data-deshacer>
+            <Undo2 size={17} strokeWidth={2.6} />Deshacer
+          </button>
+        )}
+      </div>
     </div>
   )
 }
