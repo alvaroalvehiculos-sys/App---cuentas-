@@ -71,6 +71,8 @@ export interface Fijo {
   multi?: boolean
   /** importe de cada uno de esos pagos */
   parte?: number
+  /** día del mes en que suele cobrarse */
+  dia?: number
 }
 
 export interface IngresoPrevisto {
@@ -88,6 +90,8 @@ export interface IngresoPrevisto {
   porMes?: Record<string, { a: number; sub?: string }>
   /** solo entra en los meses de porMes */
   soloPorMes?: boolean
+  /** día del mes en que suele entrar */
+  dia?: number
 }
 
 export interface Cuenta {

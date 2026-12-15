@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Config, Deuda, Mov } from '../types'
 import { configInicial } from './config'
-import { deSiempre, finPorDeuda, comparaCategorias, desdeElPrincipio, loQueViene, mesesEntre, resumenAnual, ritmoDeudas, simularPlan } from './vista'
+import { cierreMes, cuandoToca, mediaCategoria, saldoDiario, deSiempre, finPorDeuda, comparaCategorias, desdeElPrincipio, loQueViene, mesesEntre, resumenAnual, ritmoDeudas, simularPlan } from './vista'
 
 let n = 0
 const mov = (p: Partial<Mov>): Mov => ({ id: 'v' + ++n, fecha: '2030-03-10', tipo: 'gasto', importe: 10, categoria: 'Compra', concepto: '', quien: 'Uno', pago: 'conjunta', creado: '2030-03-10T10:00:00', mod: 1, ...p })
@@ -95,5 +95,35 @@ describe('apuntar rápido', () => {
       mov({ concepto: 'Regalo', importe: 20, creado: '6' }), mov({ concepto: 'Viejo', fecha: '2029-06-01', creado: '7' }), mov({ concepto: 'Viejo', fecha: '2029-06-02', creado: '8' }),
     ]
     expect(deSiempre(movs, '2030-03-10')).toEqual([{ cat: 'Compra', concepto: 'Súper', n: 3, importe: null }, { cat: 'Ocio', concepto: 'Gimnasio', n: 2, importe: 30 }])
+  })
+})
+
+describe('como un banco', () => {
+  it('dice cuándo toca cada recibo y lo que cae esta semana', () => {
+    const c = cfg({ fijos: [{ id: 'alq', n: 'Alquiler', a: 600, cat: 'Alquiler', dia: 12 }, { id: 'luz', n: 'Luz', a: 50, cat: 'Alquiler', dia: 28 }, { id: 'gim', n: 'Gim', a: 30, cat: 'Alquiler', dia: 3 }] })
+    const v = loQueViene(c, [], [], '2030-03-10')
+    expect(v.semana).toEqual({ sale: 630, entra: 0 })
+    expect(cuandoToca(12, 10)).toEqual({ texto: 'en 2 días (día 12)', tarde: false })
+    expect(cuandoToca(3, 10)).toEqual({ texto: 'tocaba el día 3', tarde: true })
+    expect(cuandoToca(10, 10)?.texto).toBe('hoy')
+    expect(cuandoToca(undefined, 10)).toBeNull()
+  })
+  it('cierra un mes pasado', () => {
+    const movs = [
+      mov({ fecha: '2030-02-01', tipo: 'ingreso', importe: 1500, categoria: 'Nómina' }), mov({ fecha: '2030-02-02', importe: 600, categoria: 'Alquiler', fijo: 'alq' }),
+      mov({ fecha: '2030-02-05', importe: 320 }), mov({ fecha: '2030-02-06', importe: 100, categoria: 'Ahorro' }), mov({ fecha: '2030-02-07', importe: 200, categoria: 'Deudas', deuda: 'a' }),
+    ]
+    const c = cierreMes(cfg({ calendario: [{ m: '2030-02', pagos: [{ d: 'a', a: 200 }] }] }), [deuda({})], movs, '2030-02')!
+    expect(c).toMatchObject({ ingresos: 1500, gastos: 1220, balance: 280, apartado: 100, aDeudas: 200, conPresu: 1, dentro: 0, fijos: { n: 2, pagados: 1 }, plan: { previsto: 200, pagado: 200, cumplido: true } })
+    expect(c.pasadas).toEqual([{ cat: 'Compra', por: 20 }])
+    expect(cierreMes(cfg(), [], movs, '2030-01')).toBeNull()
+    expect(mediaCategoria(movs, 'Compra', '2030-03-10')).toEqual({ media: 320, n: 1 })
+  })
+  it('saca el saldo de cada día', () => {
+    const movs = [mov({ fecha: '2030-03-03', importe: 100 }), mov({ fecha: '2030-03-05', tipo: 'ingreso', importe: 400, categoria: 'Nómina' }), mov({ fecha: '2030-03-08', importe: 50, pago: 'otra' })]
+    const s = saldoDiario(cfg(), movs, '2030-03', '2030-03-06')!
+    expect(s.puntos.map((x) => x.saldo)).toEqual([1000, 1000, 900, 900, 1300, 1300])
+    expect(s.min.saldo).toBe(900)
+    expect(s.ultimo.saldo).toBe(1300)
   })
 })

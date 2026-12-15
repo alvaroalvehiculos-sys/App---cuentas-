@@ -1,4 +1,4 @@
-import { CalendarCheck, CloudAlert, CloudCheck, SlidersHorizontal, TriangleAlert } from 'lucide-react'
+import { CalendarCheck, ChevronRight, CloudAlert, CloudCheck, Save, SlidersHorizontal, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { FilaMov, Pildora, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, HojaForm, IconoCat, Vacio } from '../components/ui'
@@ -7,7 +7,8 @@ import { cambiarConfig } from '../db'
 import { useNube } from '../lib/nube'
 import { haySaldo, planDeudas, estadoDeudas, estadoIngresos, gastoCredito, gastoDeHoy, ordenDesc, planMes, presupuestos, saldoCuenta, tono } from '../lib/calc'
 import { aTexto, cap, eur, eurR, eurS, fechaCorta, fechaLarga, mesCorto, mesNombre, moverMes, num2, parseImporte } from '../lib/fmt'
-import { loQueViene } from '../lib/vista'
+import { cierreMes, cuandoToca, loQueViene } from '../lib/vista'
+import { ES_DEMO } from '../lib/demo'
 import type { Cuenta } from '../types'
 
 export default function Inicio({ d, ui }: Props) {
@@ -70,7 +71,15 @@ export default function Inicio({ d, ui }: Props) {
   const colorPlan = plan.estado === 'mal' ? '#e0533d' : plan.estado === 'ojo' ? '#d98a12' : '#0f9f77'
   const frac = plan.libre > 0 ? Math.min(1, plan.diasQuedan / plan.diasMes) : 1
   const viene = loQueViene(cfg, d.deudas, movs, hoy)
-  const pasos = [...viene.cobros.map((x) => ({ ...x, entra: true })), ...viene.recibos.map((x) => ({ ...x, entra: false }))]
+  // Primero lo que tiene día puesto, por orden; luego lo demás
+  const pasos = [...viene.cobros.map((x) => ({ ...x, entra: true })), ...viene.recibos.map((x) => ({ ...x, entra: false }))].sort((a, b) => (a.dia ?? 99) - (b.dia ?? 99))
+  const mesAnt = moverMes(mes, -1)
+  const cierre = Number(hoy.slice(8)) <= 7 ? cierreMes(cfg, d.deudas, movs, mesAnt) : null
+  // Recordatorio de copia: solo si no está compartida en la nube y hay algo que perder
+  const [posponer, setPosponer] = useState(() => localStorage.getItem('copiaLuego') ?? '')
+  const ultimaCopia = localStorage.getItem('copia') ?? ''
+  const haceDias = (f: string) => (f ? Math.round((Date.parse(hoy) - Date.parse(f)) / 864e5) : 999)
+  const pideCopia = !ES_DEMO && !nube.conectada && movs.length >= 15 && haceDias(ultimaCopia) > 30 && haceDias(posponer) > 14
   const [todoViene, setTodoViene] = useState(false)
   const irPresu = () => { ui.setMesVista(mes); ui.ir('presupuesto') }
 
@@ -207,6 +216,20 @@ export default function Inicio({ d, ui }: Props) {
         </div>
       )}
 
+      {cierre && (
+        <button className="flex items-center gap-3 rounded-[22px] bg-white p-4 text-left" onClick={() => { ui.setMesVista(mesAnt); ui.ir('resumen') }} data-cierre-aviso>
+          <span className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-sube/10 text-sube"><CalendarCheck size={22} /></span>
+          <span className="min-w-0 flex-1"><b className="block text-[15px]">Así fue {mesNombre(mesAnt)}</b><span className="block text-[13px] text-tinta2">Entraron {eurR(cierre.ingresos)} y salieron {eurR(cierre.gastos)}. Toca para ver el cierre.</span></span>
+          <ChevronRight size={20} className="flex-none text-apagado" />
+        </button>
+      )}
+      {pideCopia && (
+        <div className="flex items-center gap-3 rounded-[22px] bg-white p-4" data-copia-aviso>
+          <span className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-aviso/10 text-aviso"><Save size={21} /></span>
+          <button className="min-w-0 flex-1 text-left" onClick={() => ui.ir('ajustes')}><b className="block text-[15px]">Guardad una copia</b><span className="block text-[13px] text-tinta2">{ultimaCopia ? 'Hace más de un mes de la última.' : 'Aún no habéis guardado ninguna.'} Si se pierde el móvil, se pierde todo. Toca para ir.</span></button>
+          <button className="grid h-9 w-9 flex-none place-items-center rounded-full bg-fondo text-apagado" aria-label="Ahora no" onClick={() => { localStorage.setItem('copiaLuego', hoy); setPosponer(hoy) }}><X size={18} /></button>
+        </div>
+      )}
       {(viene.hay || viene.avisos.length > 0) && (
         <div className="tarjeta" data-viene>
           <TituloTarjeta derecha={viene.finMes < 0 ? <Pildora tono="mal">No llega</Pildora> : viene.meta != null ? <Pildora tono={viene.finMes >= viene.meta ? 'bien' : 'ojo'}>{viene.finMes >= viene.meta ? 'Llegáis a la meta' : 'Por debajo de la meta'}</Pildora> : undefined}>Lo que viene</TituloTarjeta>
@@ -232,12 +255,17 @@ export default function Inicio({ d, ui }: Props) {
               ))}
             </div>
           )}
+          {(viene.semana.sale > 0 || viene.semana.entra > 0) && (
+            <div className="mt-3 rounded-[14px] bg-[#dff1f6] px-3 py-2.5 text-[13.5px] leading-snug text-petroleo" data-semana>
+              <b>De aquí a 7 días:</b>{viene.semana.sale > 0 ? <> salen {eurR(viene.semana.sale)}</> : ''}{viene.semana.sale > 0 && viene.semana.entra > 0 ? ' y' : ''}{viene.semana.entra > 0 ? <> entran {eurR(viene.semana.entra)}</> : ''}.
+            </div>
+          )}
           {pasos.length > 0 && (
             <div className="mt-3 border-t border-linea pt-1">
               {(todoViene ? pasos : pasos.slice(0, 4)).map((x) => (
                 <button key={(x.entra ? 'i' : 'f') + x.id} className="flex w-full items-center gap-2.5 border-linea py-2 text-left [&+&]:border-t" onClick={irPresu}>
                   <IconoCat cfg={cfg} cat={x.cat} t={32} />
-                  <span className="min-w-0 flex-1"><span className="block truncate text-[14.5px] font-semibold">{x.n}</span><span className="block text-xs text-apagado">{x.entra ? 'Por cobrar' : 'Por pagar'}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-[14.5px] font-semibold">{x.n}</span><span className="block text-xs text-apagado">{x.entra ? 'Por cobrar' : 'Por pagar'}{(() => { const c = cuandoToca(x.dia, viene.hoyDia); return c ? <> · <b className={c.tarde ? 'text-aviso' : 'text-tinta2'}>{c.texto}</b></> : null })()}</span></span>
                   <b className={`num whitespace-nowrap text-[14.5px] ${x.entra ? 'text-sube' : ''}`}>{x.entra ? '+' : '−'}{eurR(x.a)}</b>
                 </button>
               ))}

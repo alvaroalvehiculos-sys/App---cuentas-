@@ -6,7 +6,16 @@ import { quienUltimo, type Props } from '../ctx'
 import { cambiarConfig, guardarMov, nuevoId } from '../db'
 import { delMes, estadoFijos, estadoIngresos, fechaDePago, presuDe, presupuestos, suma, tono } from '../lib/calc'
 import { aTexto, eur, eurR, eurS, fechaCorta, mesNombre, parseImporte } from '../lib/fmt'
+import { mediaCategoria } from '../lib/vista'
 import type { Categoria, Fijo, IngresoPrevisto } from '../types'
+
+/** '' → sin día; número del 1 al 31; null si no vale */
+const leerDia = (x: unknown): number | undefined | null => {
+  const t = String(x ?? '').trim()
+  if (!t) return undefined
+  const n = Number(t)
+  return Number.isInteger(n) && n >= 1 && n <= 31 ? n : null
+}
 
 export default function Presupuesto({ d, ui }: Props) {
   const { cfg, movs } = d
@@ -64,6 +73,7 @@ export default function Presupuesto({ d, ui }: Props) {
           { k: 'n', etiqueta: 'Nombre', tipo: 'texto' },
           { k: 'a', etiqueta: 'Importe al mes (€)', tipo: 'importe' },
           { k: 'cat', etiqueta: 'Categoría', tipo: 'select', opciones: catsFijas.map((c) => ({ v: c.n, t: c.n })) },
+          { k: 'dia', etiqueta: 'Día del mes en que suele cobrarse (opcional)', tipo: 'texto' as const, ayuda: 'Del 1 al 31. Con esto, Inicio os avisa de lo que cae esta semana.' },
           { k: 'sub', etiqueta: 'Nota (opcional)', tipo: 'texto' },
           { k: 'desde', etiqueta: 'Primer mes (vacío = ya se paga)', tipo: 'mes' },
           { k: 'hasta', etiqueta: 'Último mes (vacío = sin fin)', tipo: 'mes' },
@@ -71,14 +81,16 @@ export default function Presupuesto({ d, ui }: Props) {
           { k: 'parte', etiqueta: 'Si es así y siempre es igual, importe de cada pago (€)', tipo: 'importe', ayuda: 'Déjalo vacío si cada pago es distinto (luz, agua, internet…): lo escribirás al apuntarlo.' },
           ...(cfg.diaCierre ? [{ k: 'sig', etiqueta: `Si se cobra del día ${cfg.diaCierre} en adelante, cuenta para el mes siguiente`, tipo: 'check' as const }] : []),
         ]}
-        inicial={{ n: i?.n ?? '', a: aTexto(i?.a), cat: i?.cat ?? catsFijas[0]?.n ?? '', sub: i?.sub ?? '', desde: i?.desde ?? '', hasta: i?.hasta ?? '', sig: !!i?.sig, multi: !!i?.multi, parte: aTexto(i?.parte) }}
+        inicial={{ n: i?.n ?? '', a: aTexto(i?.a), cat: i?.cat ?? catsFijas[0]?.n ?? '', sub: i?.sub ?? '', desde: i?.desde ?? '', hasta: i?.hasta ?? '', sig: !!i?.sig, multi: !!i?.multi, parte: aTexto(i?.parte), dia: i?.dia ? String(i.dia) : '' }}
         onGuardar={async (v) => {
           const a = parseImporte(v.a), n = String(v.n).trim()
           if (!n) return 'Ponle un nombre.'
           if (!(a > 0)) return 'Escribe el importe en euros.'
           const parte = parseImporte(v.parte)
           if (v.multi && String(v.parte).trim() && !(parte > 0)) return 'El importe de cada pago tiene que ser una cantidad en euros.'
-          const f: Fijo = { id: i?.id ?? nuevoId(), n, a, cat: String(v.cat), sub: String(v.sub).trim() || undefined, desde: String(v.desde) || undefined, hasta: String(v.hasta) || undefined, sig: !!v.sig || undefined, multi: !!v.multi || undefined, parte: v.multi && parte > 0 ? parte : undefined }
+          const dia = leerDia(v.dia)
+          if (dia === null) return 'El día tiene que ser un número del 1 al 31.'
+          const f: Fijo = { id: i?.id ?? nuevoId(), n, a, cat: String(v.cat), dia, sub: String(v.sub).trim() || undefined, desde: String(v.desde) || undefined, hasta: String(v.hasta) || undefined, sig: !!v.sig || undefined, multi: !!v.multi || undefined, parte: v.multi && parte > 0 ? parte : undefined }
           await cambiarConfig((c) => ({ fijos: i ? c.fijos.map((x) => (x.id === i.id ? f : x)) : [...c.fijos, f] }))
           avisar('Gasto fijo guardado')
         }}
@@ -118,17 +130,20 @@ export default function Presupuesto({ d, ui }: Props) {
           { k: 'a', etiqueta: 'Importe al mes (€)', tipo: 'importe' },
           { k: 'cat', etiqueta: 'Categoría', tipo: 'select', opciones: catsIng.map((c) => ({ v: c.n, t: c.n })) },
           { k: 'quien', etiqueta: 'De quién', tipo: 'select', opciones: [{ v: '', t: 'De los dos' }, ...cfg.personas.map((p) => ({ v: p, t: p }))] },
+          { k: 'dia', etiqueta: 'Día del mes en que suele entrar (opcional)', tipo: 'texto' as const, ayuda: 'Del 1 al 31. Con esto, Inicio os avisa de lo que cae esta semana.' },
           { k: 'sub', etiqueta: 'Nota (opcional)', tipo: 'texto' },
           { k: 'multi', etiqueta: 'Entra en varios pagos sueltos durante el mes', tipo: 'check' },
           { k: 'desde', etiqueta: 'Primer mes (vacío = ya entra)', tipo: 'mes' },
           { k: 'hasta', etiqueta: 'Último mes (vacío = sin fin)', tipo: 'mes' },
         ]}
-        inicial={{ n: i?.n ?? '', a: aTexto(i?.a), cat: i?.cat ?? catsIng[0]?.n ?? '', quien: i?.quien ?? '', sub: i?.sub ?? '', multi: !!i?.multi, desde: i?.desde ?? '', hasta: i?.hasta ?? '' }}
+        inicial={{ n: i?.n ?? '', a: aTexto(i?.a), cat: i?.cat ?? catsIng[0]?.n ?? '', quien: i?.quien ?? '', sub: i?.sub ?? '', multi: !!i?.multi, desde: i?.desde ?? '', hasta: i?.hasta ?? '', dia: i?.dia ? String(i.dia) : '' }}
         onGuardar={async (v: Valores) => {
           const a = parseImporte(v.a), n = String(v.n).trim()
           if (!n) return 'Ponle un nombre.'
           if (!(a >= 0)) return 'Escribe el importe en euros.'
-          const f: IngresoPrevisto = { ...(i ?? {}), id: i?.id ?? nuevoId(), n, a, cat: String(v.cat), quien: String(v.quien) || undefined, sub: String(v.sub).trim() || undefined, multi: !!v.multi || undefined, desde: String(v.desde) || undefined, hasta: String(v.hasta) || undefined }
+          const dia = leerDia(v.dia)
+          if (dia === null) return 'El día tiene que ser un número del 1 al 31.'
+          const f: IngresoPrevisto = { ...(i ?? {}), id: i?.id ?? nuevoId(), n, a, cat: String(v.cat), dia, quien: String(v.quien) || undefined, sub: String(v.sub).trim() || undefined, multi: !!v.multi || undefined, desde: String(v.desde) || undefined, hasta: String(v.hasta) || undefined }
           await cambiarConfig((c) => ({ ingresos: i ? c.ingresos.map((x) => (x.id === i.id ? f : x)) : [...c.ingresos, f] }))
           avisar('Ingreso previsto guardado')
         }}
@@ -141,7 +156,7 @@ export default function Presupuesto({ d, ui }: Props) {
     ui.hoja(
       <HojaForm
         titulo={c.n}
-        intro={<>¿Cuánto queréis gastar como máximo al mes en {c.n.toLowerCase()}? Pon 0 si no queréis límite.{c.bm?.[k] != null && <> Ahora {mesNombre(k)} tiene un límite propio; el de los demás meses es {eurR(c.b ?? 0)}.</>}</>}
+        intro={<>¿Cuánto queréis gastar como máximo al mes en {c.n.toLowerCase()}? Pon 0 si no queréis límite.{(() => { const m = mediaCategoria(movs, c.n, ui.hoy); return m && m.media > 0 ? <> De media gastáis <b className="text-tinta">{eurR(m.media)} al mes</b> ({m.n === 1 ? 'el mes pasado' : `últimos ${m.n} meses`}).</> : null })()}{c.bm?.[k] != null && <> Ahora {mesNombre(k)} tiene un límite propio; el de los demás meses es {eurR(c.b ?? 0)}.</>}</>}
         campos={[{ k: 'b', etiqueta: 'Presupuesto (€)', tipo: 'importe' }, { k: 'solo', etiqueta: `Solo para ${mesNombre(k)} (los demás meses siguen como estaban)`, tipo: 'check' }]}
         inicial={{ b: aTexto(presuDe(c, k)), solo: c.bm?.[k] != null }}
         onGuardar={async (v) => {
@@ -222,7 +237,7 @@ export default function Presupuesto({ d, ui }: Props) {
               <div className="truncate text-xs text-apagado">
                 {r.i.multi
                   ? r.n ? `Pagado ${eur(r.pagado)} de ${eur(r.i.a)} · ${r.n} ${r.n === 1 ? 'pago' : 'pagos'}` : `En varios pagos${r.i.parte ? ' de ' + eur(r.i.parte) : ''}`
-                  : r.m ? (r.m.noSaldo ? 'Ya estaba pagado' : 'Pagado el ' + fechaCorta(r.m.fechaReal ?? r.m.fecha)) + (Math.abs(r.m.importe - r.i.a) > 0.009 ? ' · ' + eur(r.m.importe) : '') : r.i.sub || r.i.cat}
+                  : r.m ? (r.m.noSaldo ? 'Ya estaba pagado' : 'Pagado el ' + fechaCorta(r.m.fechaReal ?? r.m.fecha)) + (Math.abs(r.m.importe - r.i.a) > 0.009 ? ' · ' + eur(r.m.importe) : '') : [r.i.dia && k === ui.hoy.slice(0, 7) ? 'Día ' + r.i.dia : null, r.i.sub || r.i.cat].filter(Boolean).join(' · ')}
               </div>
             </div>
             <div className={`num flex-none whitespace-nowrap text-right text-[15px] font-bold ${r.hecho ? 'text-apagado' : ''}`}>{r.i.multi && !r.hecho && r.n ? <>{eur(r.falta)}<div className="text-[10px] font-semibold text-apagado">faltan</div></> : eur(r.i.a)}</div>

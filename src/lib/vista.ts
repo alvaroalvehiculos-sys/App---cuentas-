@@ -1,7 +1,7 @@
 import type { Config, Deuda, Mov } from '../types'
 import { catDe } from './config'
-import { delMes, estadoDeudas, estadoIngresos, planDeudas, planMes, presupuestos } from './calc'
-import { mesDe, moverMes, r2 } from './fmt'
+import { delMes, enSaldo, esConj, estadoDeudas, estadoFijos, estadoIngresos, haySaldo, planDeudas, planMes, presupuestos, saldoConjunta, signo } from './calc'
+import { diasDelMes, mesDe, moverMes, pad, r2 } from './fmt'
 
 // ---------- Lo que viene: lo que falta por pasar este mes y cómo quedará la cuenta ----------
 export function loQueViene(cfg: Config, deudas: Deuda[], movs: Mov[], hoy: string) {
@@ -9,8 +9,8 @@ export function loQueViene(cfg: Config, deudas: Deuda[], movs: Mov[], hoy: strin
   const mes = plan.mes
   const ing = estadoIngresos(cfg, movs, mes)
   const pd = planDeudas(cfg, deudas, movs, hoy)
-  const recibos = plan.fijos.filas.filter((r) => r.falta > 0.005).map((r) => ({ id: r.i.id, n: r.i.n, cat: r.i.cat, a: r.falta })).sort((a, b) => b.a - a.a)
-  const cobros = ing.filas.filter((r) => !r.hecho && r.i.a > 0).map((r) => ({ id: r.i.id, n: r.i.n, cat: r.i.cat, a: Math.max(0, r2(r.i.a - r.cobrado)) })).filter((r) => r.a > 0).sort((a, b) => b.a - a.a)
+  const recibos = plan.fijos.filas.filter((r) => r.falta > 0.005).map((r) => ({ id: r.i.id, n: r.i.n, cat: r.i.cat, a: r.falta, dia: r.i.dia })).sort((a, b) => b.a - a.a)
+  const cobros = ing.filas.filter((r) => !r.hecho && r.i.a > 0).map((r) => ({ id: r.i.id, n: r.i.n, cat: r.i.cat, a: Math.max(0, r2(r.i.a - r.cobrado)), dia: r.i.dia })).filter((r) => r.a > 0).sort((a, b) => b.a - a.a)
   const entra = r2(cobros.reduce((a, x) => a + x.a, 0))
   const sale = r2(recibos.reduce((a, x) => a + x.a, 0))
   const aDeudas = r2(pd?.faltaTotal ?? 0)
@@ -20,6 +20,9 @@ export function loQueViene(cfg: Config, deudas: Deuda[], movs: Mov[], hoy: strin
 
   // Categorías que ya se han pasado o que, al ritmo que llevan, se pasarán
   const dia = Number(hoy.slice(8))
+  // Lo que cae de aquí a siete días (o tocaba ya y sigue sin apuntar), si se ha puesto el día de cobro
+  const pronto = (x: { dia?: number }) => x.dia != null && x.dia <= dia + 7
+  const semana = { sale: r2(recibos.filter(pronto).reduce((a, x) => a + x.a, 0)), entra: r2(cobros.filter(pronto).reduce((a, x) => a + x.a, 0)) }
   const avisos = presupuestos(cfg, movs, mes)
     .filter((x) => x.b > 0)
     .flatMap((x): { cat: string; tipo: 'pasada' | 'camino'; por: number }[] => {
@@ -29,7 +32,7 @@ export function loQueViene(cfg: Config, deudas: Deuda[], movs: Mov[], hoy: strin
       return []
     })
     .sort((a, b) => (a.tipo === b.tipo ? b.por - a.por : a.tipo === 'pasada' ? -1 : 1))
-  return { mes, saldo: plan.saldo, diasMes: plan.diasMes, recibos, cobros, entra, sale, aDeudas, diario, finMes, meta: plan.meta, avisos, hay: recibos.length + cobros.length > 0 || aDeudas > 0 || diario > 0 }
+  return { mes, saldo: plan.saldo, diasMes: plan.diasMes, recibos, cobros, entra, sale, aDeudas, diario, finMes, meta: plan.meta, avisos, semana, hoyDia: dia, hay: recibos.length + cobros.length > 0 || aDeudas > 0 || diario > 0 }
 }
 
 // ---------- Plan vivo: ritmo real y «¿y si ponemos más?» ----------
@@ -168,4 +171,70 @@ export function deSiempre(movs: Mov[], hoy: string, max = 6) {
     .sort((a, b) => b.n - a.n || b.ultimo.localeCompare(a.ultimo))
     .slice(0, max)
     .map((x) => ({ cat: x.cat, concepto: x.concepto, n: x.n, importe: x.importes.every((i) => i === x.importes[0]) ? x.importes[0] : null }))
+}
+
+/** «hoy», «mañana», «en 3 días», «día 20» o «tocaba el día 5» */
+export function cuandoToca(dia: number | undefined, hoyDia: number): { texto: string; tarde: boolean } | null {
+  if (dia == null) return null
+  const n = dia - hoyDia
+  if (n < 0) return { texto: `tocaba el día ${dia}`, tarde: true }
+  return { texto: n === 0 ? 'hoy' : n === 1 ? 'mañana' : n <= 7 ? `en ${n} días (día ${dia})` : `día ${dia}`, tarde: false }
+}
+
+// ---------- Cierre de un mes ya pasado ----------
+export function cierreMes(cfg: Config, deudas: Deuda[], movs: Mov[], k: string) {
+  const suyos = delMes(movs, k)
+  if (!suyos.length) return null
+  const rolDe = (m: Mov) => catDe(cfg, m.categoria).rol
+  let ingresos = 0, gastos = 0, apartado = 0, aDeudas = 0
+  const cuotas = new Set(deudas.flatMap((d) => d.cuotas ?? []))
+  for (const m of suyos) {
+    if (m.tipo === 'ingreso') { ingresos += m.importe; continue }
+    gastos += m.importe
+    if (rolDe(m) === 'ahorro') apartado += m.importe
+    if (m.deuda || (m.fijo && cuotas.has(m.fijo))) aDeudas += m.importe
+  }
+  const pres = presupuestos(cfg, movs, k).filter((x) => x.b > 0)
+  const pasadas = pres.filter((x) => x.sp > x.b + 0.005).map((x) => ({ cat: x.c.n, por: r2(x.sp - x.b) })).sort((a, b) => b.por - a.por)
+  const fx = estadoFijos(cfg, movs, k)
+  const plan = (cfg.calendario ?? []).find((c) => c.m === k)
+  const previsto = plan ? r2(plan.pagos.reduce((a, p) => a + p.a, 0)) : null
+  const ids = new Set(plan?.pagos.map((p) => p.d) ?? [])
+  const pagadoPlan = r2(suyos.reduce((a, m) => a + (m.tipo === 'gasto' && m.deuda && ids.has(m.deuda) ? m.importe : 0), 0))
+  return {
+    ingresos: r2(ingresos), gastos: r2(gastos), balance: r2(ingresos - gastos), apartado: r2(apartado), aDeudas: r2(aDeudas),
+    conPresu: pres.length, dentro: pres.length - pasadas.length, pasadas,
+    fijos: { n: fx.filas.length, pagados: fx.pagados },
+    plan: previsto != null && previsto > 0 ? { previsto, pagado: pagadoPlan, cumplido: pagadoPlan >= previsto - 0.005 } : null,
+  }
+}
+
+/** Media mensual de una categoría en los últimos meses completos con algo apuntado (hasta tres) */
+export function mediaCategoria(movs: Mov[], cat: string, hoy: string) {
+  const mes = mesDe(hoy)
+  const primero = movs.reduce((a, m) => (mesDe(m.fecha) < a ? mesDe(m.fecha) : a), mes)
+  const meses: string[] = []
+  for (let k = moverMes(mes, -1); k >= primero && meses.length < 3; k = moverMes(k, -1)) meses.push(k)
+  if (!meses.length) return null
+  const total = movs.reduce((a, m) => a + (m.tipo === 'gasto' && m.categoria === cat && meses.includes(mesDe(m.fecha)) ? m.importe : 0), 0)
+  return { media: r2(total / meses.length), n: meses.length }
+}
+
+/** Saldo de la conjunta al acabar cada día del mes (hasta hoy, si es el mes en curso) */
+export function saldoDiario(cfg: Config, movs: Mov[], k: string, hoy: string) {
+  if (k > mesDe(hoy)) return null
+  const real = (m: Mov) => m.fechaReal ?? m.fecha
+  const cuentan = movs.filter((m) => esConj(m.pago) && enSaldo(cfg, m))
+  const ahora = saldoConjunta(cfg, movs)
+  const ultimo = k === mesDe(hoy) ? Number(hoy.slice(8)) : diasDelMes(k)
+  const desde = haySaldo(cfg) ? cfg.fechaInicial! : cuentan.reduce((a, m) => (real(m) < a ? real(m) : a), hoy)
+  const puntos: { dia: number; saldo: number }[] = []
+  for (let d = 1; d <= ultimo; d++) {
+    const f = `${k}-${pad(d)}`
+    if (f < desde) continue
+    puntos.push({ dia: d, saldo: r2(ahora - cuentan.reduce((a, m) => a + (real(m) > f ? signo(m) : 0), 0)) })
+  }
+  if (puntos.length < 2) return null
+  const min = puntos.reduce((a, x) => (x.saldo < a.saldo ? x : a)), max = puntos.reduce((a, x) => (x.saldo > a.saldo ? x : a))
+  return { puntos, min, max, primero: puntos[0], ultimo: puntos[puntos.length - 1] }
 }

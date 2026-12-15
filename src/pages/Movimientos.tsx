@@ -13,9 +13,12 @@ export default function Movimientos({ d, ui, q, setQ }: Props & { q: string; set
   const vm = delMes(d.movs, ui.mesVista)
   const entra = suma(vm, 'ingreso'), sale = suma(vm, 'gasto'), bal = entra - sale
   const t = q.trim().toLowerCase()
-  const lista = vm
+  const [todosMeses, setTodosMeses] = useState(false)
+  const enTodos = todosMeses && !!t
+  const lista = (enTodos ? d.movs : vm)
     .filter((m) => (filtro === 'todos' || m.tipo === filtro) && (!t || `${m.concepto} ${m.categoria} ${m.quien} ${nombrePago(d.cfg, m.pago)}`.toLowerCase().includes(t)))
     .sort(ordenDesc)
+    .slice(0, 300)
   const dias = new Map<string, Mov[]>()
   for (const m of lista) dias.set(m.fecha, [...(dias.get(m.fecha) ?? []), m])
   return (
@@ -32,6 +35,9 @@ export default function Movimientos({ d, ui, q, setQ }: Props & { q: string; set
         <Search size={20} />
         <input type="search" className="min-w-0 flex-1 bg-transparent py-3 text-tinta outline-none" placeholder="Buscar por concepto o categoría" value={q} onChange={(e) => setQ(e.target.value)} />
       </label>
+      {t && (
+        <button className={`-mt-1.5 self-start rounded-full border px-3 py-1.5 text-[13px] font-semibold ${todosMeses ? 'border-tinta bg-tinta text-white' : 'border-linea bg-white text-tinta2'}`} aria-pressed={todosMeses} onClick={() => setTodosMeses(!todosMeses)} data-todosmeses>{todosMeses ? '✓ Buscando en todos los meses' : 'Buscar en todos los meses'}</button>
+      )}
       {(t || filtro !== 'todos') && lista.length > 0 && (
         <div className="-mb-1.5 flex justify-between px-1 text-[13px] font-semibold text-tinta2" data-filtrado>
           <span>{lista.length === 1 ? '1 movimiento' : `${lista.length} movimientos`}{t ? ` con «${q.trim()}»` : ''}</span>
@@ -39,13 +45,13 @@ export default function Movimientos({ d, ui, q, setQ }: Props & { q: string; set
         </div>
       )}
       {!lista.length ? (
-        <div className="rounded-[22px] bg-white px-4 py-1"><Vacio>{vm.length ? 'No hay movimientos con ese filtro.' : `No hay movimientos en ${mesLargo(ui.mesVista)}.`}</Vacio></div>
+        <div className="rounded-[22px] bg-white px-4 py-1"><Vacio>{vm.length || enTodos ? 'No hay movimientos con ese filtro.' : `No hay movimientos en ${mesLargo(ui.mesVista)}.`}</Vacio></div>
       ) : (
         [...dias.entries()].map(([dia, ms]) => {
           const neto = ms.reduce((a, m) => a + signo(m), 0)
           return (
             <div key={dia}>
-              <div className="flex justify-between px-1 pt-1 text-xs font-semibold text-apagado"><span>{diaLargo(dia, ui.hoy)}</span><span className="num">{neto > 0 ? '+' : ''}{eur(neto)}</span></div>
+              <div className="flex justify-between px-1 pt-1 text-xs font-semibold text-apagado"><span>{diaLargo(dia, ui.hoy)}{enTodos && dia.slice(0, 4) !== ui.hoy.slice(0, 4) ? ' de ' + dia.slice(0, 4) : ''}</span><span className="num">{neto > 0 ? '+' : ''}{eur(neto)}</span></div>
               <div className="mt-1.5 rounded-[22px] bg-white px-4 py-1">{ms.map((m) => <FilaMov key={m.id} d={d} ui={ui} m={m} />)}</div>
             </div>
           )

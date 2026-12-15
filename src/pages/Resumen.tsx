@@ -5,9 +5,9 @@ import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
 import { ahorro, delMes, pasoBonito, suma } from '../lib/calc'
 import { catDe, nombrePago } from '../lib/config'
-import { eur, eurR, fechaCorta, mesCorto, mesLargo, moverMes, parseImporte } from '../lib/fmt'
+import { eur, eurR, fechaCorta, mesCorto, mesLargo, mesNombre, moverMes, parseImporte } from '../lib/fmt'
 import { aExcel } from '../lib/excel'
-import { comparaCategorias, desdeElPrincipio, resumenAnual } from '../lib/vista'
+import { cierreMes, comparaCategorias, desdeElPrincipio, resumenAnual, saldoDiario } from '../lib/vista'
 
 export function descargar(nombre: string, texto: string | Uint8Array, tipo: string) {
   const url = URL.createObjectURL(new Blob([texto as BlobPart], { type: tipo }))
@@ -40,6 +40,8 @@ export default function Resumen({ d, ui }: Props) {
   const dia = esEsteMes ? ui.hoy.slice(8) : '31'
   const variable = (mes: string, hasta: string) => delMes(movs, mes).reduce((a, m) => a + (m.tipo === 'gasto' && !m.fijo && !catDe(cfg, m.categoria).fx && !catDe(cfg, m.categoria).rol && m.fecha.slice(8) <= hasta ? m.importe : 0), 0)
   const ahora = variable(k, dia), antes = variable(moverMes(k, -1), dia)
+  const cierre = !esEsteMes && k < ui.hoy.slice(0, 7) ? cierreMes(cfg, d.deudas, movs, k) : null
+  const sd = saldoDiario(cfg, movs, k, ui.hoy)
   const cats = comparaCategorias(cfg, movs, k, dia).slice(0, 6)
   const anio = k.slice(0, 4)
   const anual = resumenAnual(movs, anio)
@@ -75,6 +77,49 @@ export default function Resumen({ d, ui }: Props) {
     <div className="flex flex-col gap-3.5">
       <Cabecera sobre="Cómo va el mes y los anteriores" titulo="Resumen" />
       <BarraMes ui={ui} />
+      {cierre && (
+        <div className="tarjeta" data-cierre>
+          <TituloTarjeta derecha={<span className={`pildora ${cierre.balance >= 0 ? 'bg-sube/10 text-sube' : 'bg-baja/10 text-baja'}`}>{cierre.balance >= 0 ? 'Mes en positivo' : 'Mes en negativo'}</span>}>Así fue {mesNombre(k)}</TituloTarjeta>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5"><div className="text-[11.5px] font-semibold text-apagado">Entró</div><b className="num block text-[15px] text-sube">{eurR(cierre.ingresos)}</b></div>
+            <div className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5"><div className="text-[11.5px] font-semibold text-apagado">Salió</div><b className="num block text-[15px] text-baja">{eurR(cierre.gastos)}</b></div>
+            <div className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5"><div className="text-[11.5px] font-semibold text-apagado">Balance</div><b className="num block text-[15px]">{eurR(cierre.balance).replace('-', '−')}</b></div>
+          </div>
+          <ul className="mt-3 flex flex-col gap-2 text-[14px] leading-snug text-tinta2">
+            {cierre.aDeudas > 0 && <Punto ok>Quitasteis <b className="text-tinta">{eurR(cierre.aDeudas)}</b> de deuda.</Punto>}
+            {cierre.apartado > 0 && <Punto ok>Apartasteis <b className="text-tinta">{eurR(cierre.apartado)}</b> para ahorro.</Punto>}
+            {cierre.plan && <Punto ok={cierre.plan.cumplido}>{cierre.plan.cumplido ? <>Plan cumplido: tocaban {eurR(cierre.plan.previsto)} a deudas y se pagaron.</> : <>El plan pedía {eurR(cierre.plan.previsto)} a deudas y se pagaron <b className="text-tinta">{eurR(cierre.plan.pagado)}</b>.</>}</Punto>}
+            {cierre.conPresu > 0 && <Punto ok={!cierre.pasadas.length}>{cierre.pasadas.length ? <>Os pasasteis en {cierre.pasadas.slice(0, 3).map((x) => `${x.cat.toLowerCase()} (${eurR(x.por)})`).join(', ')}{cierre.pasadas.length > 3 ? '…' : ''}.</> : <>Ninguna categoría se pasó del presupuesto.</>}</Punto>}
+            {cierre.fijos.n > 0 && <Punto ok={cierre.fijos.pagados === cierre.fijos.n}>{cierre.fijos.pagados === cierre.fijos.n ? 'Todos los gastos fijos pagados.' : `Gastos fijos: ${cierre.fijos.pagados} de ${cierre.fijos.n} marcados como pagados.`}</Punto>}
+          </ul>
+        </div>
+      )}
+      {sd && (() => {
+        const W2 = 320, H2 = 120, P = 6
+        const lo = Math.min(sd.min.saldo, 0), hi = Math.max(sd.max.saldo, lo + 1)
+        const n = sd.puntos.length
+        const px = (i: number) => P + ((W2 - 2 * P) * i) / (n - 1)
+        const py = (v: number) => P + (H2 - 2 * P) * (1 - (v - lo) / (hi - lo))
+        const linea = sd.puntos.map((x, i) => `${i ? 'L' : 'M'}${px(i).toFixed(1)} ${py(x.saldo).toFixed(1)}`).join(' ')
+        const dif = sd.ultimo.saldo - sd.primero.saldo
+        return (
+          <div className="tarjeta" data-saldodia>
+            <TituloTarjeta derecha={<span className={`pildora ${dif >= 0 ? 'bg-sube/10 text-sube' : 'bg-baja/10 text-baja'}`}>{dif >= 0 ? '+' : '−'}{eurR(Math.abs(dif))}</span>}>La conjunta, día a día</TituloTarjeta>
+            <svg viewBox={`0 0 ${W2} ${H2}`} className="block h-auto w-full" role="img" aria-label="Saldo de la cuenta conjunta cada día del mes">
+              {lo < 0 && <line x1={P} x2={W2 - P} y1={py(0)} y2={py(0)} stroke="#e0533d" strokeDasharray="3 3" strokeOpacity="0.6" />}
+              <path d={`${linea} L${px(n - 1).toFixed(1)} ${H2 - P} L${px(0).toFixed(1)} ${H2 - P} Z`} fill="#0d5c73" fillOpacity="0.09" />
+              <path d={linea} fill="none" stroke="#0d5c73" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+              <circle cx={px(n - 1)} cy={py(sd.ultimo.saldo)} r="4.5" fill="#0d5c73" stroke="#fff" strokeWidth="2" />
+            </svg>
+            <div className="mt-1 flex justify-between text-[11.5px] font-semibold text-apagado"><span>día {sd.primero.dia}</span><span>día {sd.ultimo.dia}</span></div>
+            <div className="mt-2.5 grid grid-cols-3 gap-2 text-center">
+              <div><div className="text-[11.5px] font-semibold text-apagado">{esEsteMes ? 'Ahora' : 'Acabó en'}</div><b className="num block text-[15px]">{eurR(sd.ultimo.saldo)}</b></div>
+              <div><div className="text-[11.5px] font-semibold text-apagado">Lo más alto</div><b className="num block text-[15px]">{eurR(sd.max.saldo)}</b><div className="text-[11px] text-apagado">día {sd.max.dia}</div></div>
+              <div><div className="text-[11.5px] font-semibold text-apagado">Lo más bajo</div><b className={`num block text-[15px] ${sd.min.saldo < 0 ? 'text-baja' : ''}`}>{eurR(sd.min.saldo).replace('-', '−')}</b><div className="text-[11px] text-apagado">día {sd.min.dia}</div></div>
+            </div>
+          </div>
+        )
+      })()}
       <div className="tarjeta">
         <TituloTarjeta>En qué se va el dinero</TituloTarjeta>
         {!total ? <Vacio>Sin gastos en {mesLargo(k)}.</Vacio> : (
@@ -209,4 +254,8 @@ export default function Resumen({ d, ui }: Props) {
       <p className="nota px-1">Baja todos los movimientos en una hoja de Excel (también se abre con Numbers): los ingresos en verde y los gastos en rojo claro.</p>
     </div>
   )
+}
+
+function Punto(p: { ok?: boolean; children: React.ReactNode }) {
+  return <li className="flex gap-2"><span className={`mt-0.5 grid h-[18px] w-[18px] flex-none place-items-center rounded-full text-[11px] font-extrabold text-white ${p.ok ? 'bg-sube' : 'bg-aviso'}`}>{p.ok ? '✓' : '!'}</span><span>{p.children}</span></li>
 }

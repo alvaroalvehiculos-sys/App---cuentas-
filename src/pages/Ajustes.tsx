@@ -117,6 +117,7 @@ export default function Ajustes({ d, ui }: Props) {
           const c = String(v.c)
           if (!v.sin && c.length < 6) return 'Pon una contraseña de al menos 6 letras o números.'
           descargar(`Cuentas copia ${ui.hoy}.json`, await exportar(v.sin ? undefined : c), 'application/json')
+          localStorage.setItem('copia', ui.hoy)
           avisar('Copia guardada')
         }}
         onCerrar={ui.cerrar}
