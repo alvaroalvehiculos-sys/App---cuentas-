@@ -1,12 +1,12 @@
-import { ArrowLeftRight, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronDown, Pencil, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { ES_DEMO } from '../lib/demo'
 import type { Props } from '../ctx'
-import { esConj } from '../lib/calc'
+import { delMes, esConj, ordenDesc, presupuestos } from '../lib/calc'
 import { nombrePago } from '../lib/config'
-import { eur, fechaCorta, mesLargo, moverMes } from '../lib/fmt'
+import { cap, eur, eurR, fechaCorta, fechaLarga, mesCorto, mesDe, mesLargo, mesNombre, moverMes } from '../lib/fmt'
 import type { Mov } from '../types'
-import { IconoCat } from './ui'
+import { Hoja, IconoCat } from './ui'
 
 export function FilaMov({ d, ui, m, conFecha }: Props & { m: Mov; conFecha?: boolean }) {
   if (m.tipo === 'traspaso') {
@@ -24,7 +24,7 @@ export function FilaMov({ d, ui, m, conFecha }: Props & { m: Mov; conFecha?: boo
   const g = m.tipo === 'gasto'
   const meta = [conFecha ? fechaCorta(m.fecha) : null, m.concepto ? m.categoria : null, m.quien].filter(Boolean).join(' · ')
   return (
-    <button className="flex w-full items-center gap-3 border-linea py-2.5 text-left [&+&]:border-t" onClick={() => ui.mov(m)} data-mov>
+    <button className="flex w-full items-center gap-3 border-linea py-2.5 text-left [&+&]:border-t" onClick={() => ui.hoja(<HojaDetalle key={m.id} d={d} ui={ui} m={m} />)} data-mov>
       <IconoCat cfg={d.cfg} cat={m.categoria} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-semibold">{m.concepto || m.categoria}</div>
@@ -96,5 +96,79 @@ export function Plegable(props: { id: string; titulo: React.ReactNode; resumen?:
       </div>
       {on && props.children}
     </div>
+  )
+}
+
+/** Al tocar un movimiento: qué es y cómo va ese gasto este mes y los anteriores. Se edita con el lápiz */
+export function HojaDetalle({ d, ui, m }: Props & { m: Mov }) {
+  const [largo, setLargo] = useState(false)
+  const g = m.tipo === 'gasto'
+  const mes = mesDe(m.fecha)
+  const suyos = d.movs.filter((x) => x.tipo === m.tipo && x.categoria === m.categoria)
+  const delMesSuyo = delMes(suyos, mes).sort(ordenDesc)
+  const total = delMesSuyo.reduce((a, x) => a + x.importe, 0)
+  const pre = g ? presupuestos(d.cfg, d.movs, mes).find((x) => x.c.n === m.categoria) : null
+  // Los mismos gastos con este concepto (por ejemplo, todas las veces del mismo súper)
+  const igual = m.concepto.trim() ? suyos.filter((x) => x.concepto.trim().toLowerCase() === m.concepto.trim().toLowerCase()) : []
+  const igualMes = delMes(igual, mes)
+  const meses = Array.from({ length: largo ? 12 : 6 }, (_, i) => moverMes(mes, -i)).map((k) => ({ k, t: delMes(suyos, k).reduce((a, x) => a + x.importe, 0), n: delMes(suyos, k).length }))
+  const conDatos = meses.filter((x) => x.n > 0)
+  const max = Math.max(1, ...meses.map((x) => x.t))
+  const media = conDatos.length ? conDatos.reduce((a, x) => a + x.t, 0) / conDatos.length : 0
+  const pago = !esConj(m.pago) || m.pago === 'efectivo' ? nombrePago(d.cfg, m.pago) : 'Conjunta'
+  return (
+    <Hoja titulo={g ? 'Gasto' : 'Ingreso'} onCerrar={ui.cerrar} alta accion={<button className="grid h-[38px] w-[38px] place-items-center rounded-xl bg-white" onClick={() => ui.mov(m)} aria-label="Editar" data-editar><Pencil size={18} /></button>}>
+      <div className="flex flex-col gap-3" data-detalle>
+        <div className="rounded-[18px] bg-white px-4 py-3.5">
+          <div className="flex items-center gap-3">
+            <IconoCat cfg={d.cfg} cat={m.categoria} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[16px] font-bold">{m.concepto || m.categoria}</div>
+              <div className="mt-0.5 text-xs text-apagado">{[m.categoria, cap(fechaLarga(m.fechaReal ?? m.fecha))].join(' · ')}</div>
+            </div>
+            <div className={`num whitespace-nowrap text-[19px] font-extrabold ${g ? 'text-baja' : 'text-sube'}`}>{g ? '−' : '+'}{eur(m.importe)}</div>
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 border-t border-linea pt-2.5 text-[13px] text-tinta2">
+            {m.quien && <span>Lo apuntó <b className="text-tinta">{m.quien}</b></span>}
+            <span>{g ? 'Pagado con' : 'Entró en'} <b className="text-tinta">{pago}</b></span>
+            {m.noSaldo && <span>No movió el saldo</span>}
+          </div>
+        </div>
+
+        <div className="rounded-[18px] bg-white px-4 py-3.5" data-detalle-mes>
+          <div className="text-xs font-semibold text-apagado">{m.categoria} en {mesNombre(mes)}</div>
+          <div className="num mt-0.5 text-[24px] font-extrabold tracking-tight">{eur(total)}</div>
+          <div className="mt-0.5 text-[13px] text-tinta2">
+            {delMesSuyo.length === 1 ? 'Es el único del mes' : `${delMesSuyo.length} ${g ? 'gastos' : 'ingresos'} · este es el ${Math.round((m.importe / (total || 1)) * 100)}%`}
+            {pre && pre.b > 0 && (pre.sp > pre.b ? ` · os habéis pasado ${eurR(pre.sp - pre.b)} del presupuesto` : ` · quedan ${eurR(pre.b - pre.sp)} de ${eurR(pre.b)}`)}
+          </div>
+          {igual.length > 1 && <div className="mt-1.5 text-[13px] text-tinta2">«{m.concepto}»: <b className="text-tinta">{igualMes.length} {igualMes.length === 1 ? 'vez' : 'veces'}</b> este mes ({eur(igualMes.reduce((a, x) => a + x.importe, 0))}) y {igual.length} en total ({eur(igual.reduce((a, x) => a + x.importe, 0))}).</div>}
+        </div>
+
+        <div className="rounded-[18px] bg-white px-4 py-3.5" data-detalle-meses>
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-semibold text-apagado">Mes a mes</div>
+            <button className="enlace text-[13px]" onClick={() => setLargo(!largo)}>{largo ? 'Ver 6 meses' : 'Ver 12 meses'}</button>
+          </div>
+          <div className="mt-2 flex flex-col gap-1.5">
+            {meses.map((x) => (
+              <div key={x.k} className="flex items-center gap-2 text-[13px]">
+                <span className="w-[52px] flex-none text-tinta2">{cap(mesCorto(x.k))}{x.k.slice(0, 4) !== mes.slice(0, 4) ? ' ' + x.k.slice(2, 4) : ''}</span>
+                <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-fondo"><i className={`block h-full rounded-full ${x.k === mes ? (g ? 'bg-baja' : 'bg-sube') : 'bg-tinta/30'}`} style={{ width: (x.t / max) * 100 + '%' }} /></span>
+                <span className="num w-[78px] flex-none text-right font-semibold">{x.n ? eur(x.t) : '—'}</span>
+              </div>
+            ))}
+          </div>
+          {conDatos.length > 1 && <div className="mt-2 text-[13px] text-tinta2">De media, <b className="text-tinta">{eur(media)}</b> al mes en los {conDatos.length} meses con datos.</div>}
+        </div>
+
+        {delMesSuyo.length > 1 && (
+          <div className="rounded-[18px] bg-white px-4 py-1" data-detalle-lista>
+            <div className="pt-2.5 text-xs font-semibold text-apagado">Todo lo de {m.categoria} en {mesNombre(mes)}</div>
+            {delMesSuyo.map((x) => <FilaMov key={x.id} d={d} ui={ui} m={x} conFecha />)}
+          </div>
+        )}
+      </div>
+    </Hoja>
   )
 }

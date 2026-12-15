@@ -45,7 +45,7 @@ export function IconoCat(props: { cfg: Config; cat: string; t?: number }) {
 }
 
 /** Hoja inferior modal */
-export function Hoja(props: { titulo: string; onCerrar: () => void; children: ReactNode; alta?: boolean }) {
+export function Hoja(props: { titulo: string; onCerrar: () => void; children: ReactNode; alta?: boolean; /** Botón a la izquierda del título (por ejemplo, el lápiz de editar) */ accion?: ReactNode }) {
   useEffect(() => {
     const previo = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -62,7 +62,7 @@ export function Hoja(props: { titulo: string; onCerrar: () => void; children: Re
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 z-10 flex items-center gap-2.5 bg-fondo pb-2.5 pt-3.5">
-          <span className="w-[38px]" />
+          {props.accion ?? <span className="w-[38px]" />}
           <h3 className="flex-1 text-center text-[17px] font-bold">{props.titulo}</h3>
           <button className="grid h-[38px] w-[38px] place-items-center rounded-xl bg-white" onClick={props.onCerrar} aria-label="Cerrar"><X size={20} /></button>
         </div>
