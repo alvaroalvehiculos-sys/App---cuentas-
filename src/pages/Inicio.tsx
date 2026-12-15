@@ -111,9 +111,9 @@ export default function Inicio({ d, ui }: Props) {
           <span className="text-[15px] font-semibold text-[#b9d3dc]">{cap(nombreMes)}</span>
           <span className="whitespace-nowrap rounded-full bg-hero px-3 py-1.5 text-[13px] font-bold text-[#ddf0f5]">{plan.diasQuedan === 1 ? 'Último día del mes' : `${plan.diasQuedan} días para fin de mes`}</span>
         </div>
-        <button className="text-left" onClick={() => ui.ir('ajustes')}>
+        <button className="py-1 text-center" onClick={() => ui.ir('ajustes')}>
           <div className="text-sm font-medium text-[#b9d3dc]">Saldo en la conjunta</div>
-          <div className="num mt-0.5 text-[46px] font-extrabold leading-[1.05] tracking-tight" data-saldo>
+          <div className="num mt-0.5 text-[52px] font-extrabold leading-[1.05] tracking-tight" data-saldo>
             <span className={plan.saldo < 0 ? 'text-[#ffb4a6]' : ''}>{plan.saldo < 0 ? '−' : ''}{partes[0]}<small className="text-[26px] font-bold opacity-80">,{partes[1]} €</small></span>
           </div>
           {conSaldo
@@ -123,21 +123,41 @@ export default function Inicio({ d, ui }: Props) {
                 <div className="mt-2 inline-block rounded-full bg-sube px-4 py-2 text-[13px] font-bold text-white">Poner el saldo real del banco</div>
               </>}
         </button>
-        {cfg.cuentas.length > 0 && (
-          <div className="grid grid-cols-2 gap-2">
-            {cfg.cuentas.map((c) => {
-              const cred = c.tipo === 'credito'
-              const s = cred ? debeCredito(cfg, movs, c.id, mes) : saldoCuenta(cfg, movs, c.id)
-              return (
-                <button key={c.id} className="min-w-0 rounded-[14px] border-l-4 bg-hero px-2.5 pb-2 pt-2.5 text-left" style={{ borderLeftColor: c.color }} onClick={() => abrirCuenta(c)} data-cuenta>
-                  <div className="flex items-center gap-1.5 truncate text-[11px] text-[#b9d3dc]"><i className="h-[9px] w-[9px] flex-none rounded-full" style={{ background: c.color }} />{c.nombre}</div>
-                  <div className="num mt-1 whitespace-nowrap text-[15px] font-bold">{s == null ? '—' : eurS(s)}</div>
-                  <div className="mt-px truncate text-[10.5px] text-[#9fc0c9]">{cred ? `Se cobra en ${mesCorto(moverMes(mes, 1))}` : s == null ? 'Toca y ponlo' : c.tipo === 'ahorro' ? 'Colchón' : 'Cuenta personal'}</div>
-                </button>
-              )
-            })}
-          </div>
-        )}
+        {cfg.cuentas.length > 0 && (() => {
+          const ficha = (c: Cuenta, grande = false) => {
+            const cred = c.tipo === 'credito'
+            const s = cred ? debeCredito(cfg, movs, c.id, mes) : saldoCuenta(cfg, movs, c.id)
+            return (
+              <button key={c.id} className={`min-w-0 rounded-[14px] border-l-4 bg-hero text-left ${grande ? 'flex items-center justify-between gap-3 px-3.5 py-3' : 'px-2.5 pb-2 pt-2.5'}`} style={{ borderLeftColor: c.color }} onClick={() => abrirCuenta(c)} data-cuenta>
+                <div className="min-w-0">
+                  <div className={`flex items-center gap-1.5 truncate text-[#b9d3dc] ${grande ? 'text-[13px] font-semibold' : 'text-[11px]'}`}><i className="h-[9px] w-[9px] flex-none rounded-full" style={{ background: c.color }} />{c.nombre}</div>
+                  {grande && <div className="mt-px truncate text-[11px] text-[#9fc0c9]">{s == null ? 'Toca y ponlo' : 'Colchón'}</div>}
+                </div>
+                <div className={`num whitespace-nowrap font-bold ${grande ? 'text-[24px] font-extrabold tracking-tight' : 'mt-1 text-[15px]'}`}>{s == null ? '—' : eurS(s)}</div>
+                {!grande && <div className="mt-px truncate text-[10.5px] text-[#9fc0c9]">{cred ? `Se cobra en ${mesCorto(moverMes(mes, 1))}` : s == null ? 'Toca y ponlo' : c.tipo === 'ahorro' ? 'Colchón' : 'Cuenta personal'}</div>}
+              </button>
+            )
+          }
+          // Ordenado: el ahorro a lo ancho y, debajo, una columna por persona con las cuentas que llevan su nombre
+          const sin = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+          const ahorros = cfg.cuentas.filter((c) => c.tipo === 'ahorro'), resto = cfg.cuentas.filter((c) => c.tipo !== 'ahorro')
+          const de = (p: string) => resto.filter((c) => sin(c.nombre).split(/\s+/).includes(sin(p)))
+          const [p1, p2] = cfg.personas
+          const cols = cfg.personas.length === 2 ? [de(p2), de(p1)] : []
+          const porPersona = cols.length === 2 && cols[0].length > 0 && cols[1].length > 0
+          const sueltas = porPersona ? resto.filter((c) => !cols[0].includes(c) && !cols[1].includes(c)) : resto
+          return (
+            <div className="flex flex-col gap-2" data-cuentas>
+              {ahorros.map((c) => ficha(c, true))}
+              {porPersona && (
+                <div className="grid grid-cols-2 gap-2">
+                  {cols.map((col, n) => <div key={n} className="flex min-w-0 flex-col gap-2" data-columna={n ? p1 : p2}>{col.map((c) => ficha(c))}</div>)}
+                </div>
+              )}
+              {sueltas.length > 0 && <div className="grid grid-cols-2 gap-2">{sueltas.map((c) => ficha(c))}</div>}
+            </div>
+          )
+        })()}
       </div>
 
       {gHoy && (() => {
