@@ -1,4 +1,4 @@
-import { CalendarCheck, ChevronRight, PiggyBank, CloudAlert, CloudCheck, Save, SlidersHorizontal, TriangleAlert, X } from 'lucide-react'
+import { CalendarCheck, ChevronRight, Pencil, PiggyBank, CloudAlert, CloudCheck, Save, SlidersHorizontal, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { FilaMov, Pildora, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, Hoja, HojaForm, IconoCat, Vacio } from '../components/ui'
@@ -6,11 +6,12 @@ import HojaTraspaso from '../components/HojaTraspaso'
 import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
 import { useNube } from '../lib/nube'
-import { haySaldo, planDeudas, delMes, estadoDeudas, estadoFijos, estadoIngresos, debeCredito, gastoDeHoy, ordenDesc, planMes, presupuestos, saldoCuenta, tono } from '../lib/calc'
+import { haySaldo, planDeudas, delMes, estadoDeudas, estadoFijos, estadoIngresos, debeCredito, gastoDeHoy, esConj, gastoCredito, ordenDesc, planMes, presupuestos, saldoConjunta, saldoCuenta, tono } from '../lib/calc'
 import { aTexto, cap, eur, eurR, eurS, fechaCorta, fechaLarga, mesCorto, mesNombre, moverMes, num2, parseImporte } from '../lib/fmt'
 import { cierreMes, cuandoToca, loQueViene, ritmoAhorro } from '../lib/vista'
 import { ES_DEMO } from '../lib/demo'
-import type { Cuenta } from '../types'
+import { catDe } from '../lib/config'
+import type { Cuenta, Mov } from '../types'
 
 export default function Inicio({ d, ui }: Props) {
   const { cfg, movs } = d
@@ -24,7 +25,30 @@ export default function Inicio({ d, ui }: Props) {
   const nombreMes = mesNombre(mes)
   const empiezaAqui = !!cfg.fechaInicial && cfg.fechaInicial.startsWith(mes) && !cfg.fechaInicial.endsWith('-01')
 
+  // Al tocar una cuenta se abre su información; el lápiz lleva a cambiar la cifra
   const abrirCuenta = (c: Cuenta) => {
+    const sinPoner = c.tipo !== 'credito' && saldoCuenta(cfg, movs, c.id) == null
+    if (sinPoner) return editarCuenta(c)
+    ui.hoja(<HojaCuenta d={d} ui={ui} cuenta={c} mes={mes} onEditar={() => editarCuenta(c)} />)
+  }
+  const editarConjunta = () =>
+    ui.hoja(
+      <HojaForm
+        titulo="Saldo de la conjunta"
+        intro="Pon lo que marca el banco ahora mismo. A partir de aquí la app suma lo que entra y resta lo que sale. Lo ya apuntado hasta este momento no se vuelve a restar."
+        campos={[{ k: 's', etiqueta: 'Saldo en la cuenta conjunta (€)', tipo: 'importe' }, { k: 'f', etiqueta: 'A fecha de', tipo: 'fecha' }]}
+        inicial={{ s: aTexto(conSaldo ? plan.saldo : undefined), f: hoy }}
+        onGuardar={async (v) => {
+          const s = parseImporte(v.s)
+          if (!isFinite(s)) return 'Escribe el saldo en euros, por ejemplo 693,50.'
+          const f = String(v.f) || hoy
+          await cambiarConfig({ saldoInicial: s, fechaInicial: f, saldoMomento: f === hoy ? new Date().toISOString() : undefined })
+          avisar('Saldo guardado')
+        }}
+        onCerrar={ui.cerrar}
+      />,
+    )
+  const editarCuenta = (c: Cuenta) => {
     if (c.tipo === 'credito') {
       const g = debeCredito(cfg, movs, c.id, mes)
       return ui.hoja(
@@ -39,7 +63,6 @@ export default function Inicio({ d, ui }: Props) {
             await cambiarConfig((k) => ({ saldos: { ...k.saldos, [c.id]: { saldo: s, fecha: hoy, momento: new Date().toISOString() } } }))
             avisar('Tarjeta actualizada')
           }}
-          secundario={{ texto: 'Ver sus gastos', accion: () => { ui.cerrar(); ui.buscar(c.nombre); ui.setMesVista(mes); ui.ir('movimientos') } }}
           onCerrar={ui.cerrar}
         />,
       )
@@ -111,7 +134,7 @@ export default function Inicio({ d, ui }: Props) {
           <span className="text-[15px] font-semibold text-[#b9d3dc]">{cap(nombreMes)}</span>
           <span className="whitespace-nowrap rounded-full bg-hero px-3 py-1.5 text-[13px] font-bold text-[#ddf0f5]">{plan.diasQuedan === 1 ? 'Último día del mes' : `${plan.diasQuedan} días para fin de mes`}</span>
         </div>
-        <button className="py-1 text-center" onClick={() => ui.ir('ajustes')}>
+        <button className="py-1 text-center" onClick={() => (conSaldo ? ui.hoja(<HojaCuenta d={d} ui={ui} cuenta={null} mes={mes} onEditar={editarConjunta} />) : editarConjunta())} data-conjunta>
           <div className="text-sm font-medium text-[#b9d3dc]">Saldo en la conjunta</div>
           <div className="num mt-0.5 text-[52px] font-extrabold leading-[1.05] tracking-tight" data-saldo>
             <span className={plan.saldo < 0 ? 'text-[#ffb4a6]' : ''}>{plan.saldo < 0 ? '−' : ''}{partes[0]}<small className="text-[26px] font-bold opacity-80">,{partes[1]} €</small></span>
@@ -435,6 +458,80 @@ function HojaGrupo({ d, ui, cat, mes }: Props & { cat: string | null; mes: strin
         )}
         {cat ? <button className="btn-verde" onClick={() => ui.mov(null, { tipo: 'gasto', cat })}>Apuntar un gasto de {cat}</button> : <button className="btn-verde" onClick={() => { ui.setMesVista(mes); ui.ir('presupuesto') }}>Ver y marcar los gastos fijos</button>}
         {cat && <button className="btn-claro" onClick={() => { ui.cerrar(); ui.buscar(cat); ui.setMesVista(mes); ui.ir('movimientos') }}>Verlo en Movimientos (otros meses)</button>}
+      </div>
+    </Hoja>
+  )
+}
+
+/** Al tocar una cuenta de la portada (o el saldo de la conjunta, con `cuenta` nula): lo que hay, el desglose del mes y sus movimientos */
+function HojaCuenta({ d, ui, cuenta, mes, onEditar }: Props & { cuenta: Cuenta | null; mes: string; onEditar: () => void }) {
+  const { cfg, movs } = d
+  const id = cuenta?.id ?? 'conjunta'
+  const cred = cuenta?.tipo === 'credito', aho = cuenta?.tipo === 'ahorro'
+  const catsAhorro = new Set(cfg.categorias.filter((c) => c.rol === 'ahorro').map((c) => c.n))
+  const suyo = (m: Mov) => (cuenta ? (aho ? m.tipo === 'gasto' && catsAhorro.has(m.categoria) : m.pago === id) : esConj(m.pago))
+  const delMesSuyo = delMes(movs, mes).filter(suyo)
+  const tras = delMes(d.traspasos, mes).filter((t) => t.pago === id || t.a === id)
+  const lista = [...delMesSuyo, ...tras].sort(ordenDesc)
+  const cifra = cuenta ? (cred ? debeCredito(cfg, movs, id, mes) : saldoCuenta(cfg, movs, id) ?? 0) : saldoConjunta(cfg, movs)
+  const entra = aho ? delMesSuyo.reduce((a, m) => a + m.importe, 0) : delMesSuyo.reduce((a, m) => a + (m.tipo === 'ingreso' ? m.importe : 0), 0)
+  const sale = aho ? 0 : delMesSuyo.reduce((a, m) => a + (m.tipo === 'gasto' ? m.importe : 0), 0)
+  const llega = tras.reduce((a, t) => a + (t.a === id ? t.importe : 0), 0), seVa = tras.reduce((a, t) => a + (t.pago === id ? t.importe : 0), 0)
+  // Desglose por categoría de lo gastado con ella este mes
+  const por = new Map<string, number>()
+  if (!aho) for (const m of delMesSuyo) if (m.tipo === 'gasto') por.set(m.categoria, (por.get(m.categoria) ?? 0) + m.importe)
+  const cats = [...por.entries()].sort((a, b) => b[1] - a[1])
+  const max = Math.max(1, ...cats.map((x) => x[1]))
+  const s = cuenta ? cfg.saldos[id] : null
+  const antes = cred ? gastoCredito(movs, id, moverMes(mes, -1)) : 0
+  const Dato = (p: { k: string; v: string; c?: string }) => <div className="min-w-0 flex-1 rounded-2xl bg-fondo px-3 py-2"><div className="text-[11px] font-semibold text-apagado">{p.k}</div><div className={`num mt-0.5 truncate text-[15px] font-bold ${p.c ?? ''}`}>{p.v}</div></div>
+  return (
+    <Hoja titulo={cuenta?.nombre ?? 'Cuenta conjunta'} onCerrar={ui.cerrar} alta accion={<button className="grid h-[38px] w-[38px] place-items-center rounded-xl bg-white" onClick={onEditar} aria-label="Cambiar la cifra" data-editar><Pencil size={18} /></button>}>
+      <div className="flex flex-col gap-3" data-hoja-cuenta>
+        <div className="rounded-[18px] bg-white px-4 py-3.5">
+          <div className="text-xs font-semibold text-apagado">{cred ? `Gastado con la tarjeta en ${mesNombre(mes)}` : aho ? 'Ahorrado' : 'Saldo ahora'}</div>
+          <div className={`num mt-0.5 text-[30px] font-extrabold tracking-tight ${cifra < 0 ? 'text-baja' : ''}`} data-cifra>{eur(cifra)}</div>
+          <div className="mt-0.5 text-[13px] text-tinta2">
+            {cred ? `Se cobra en ${mesNombre(moverMes(mes, 1))}. No resta de la conjunta hasta entonces.`
+              : cuenta ? (s ? `Puesto a mano el ${fechaCorta(s.fecha)} (${eur(s.saldo)}); desde entonces la app suma y resta sola.` : 'Calculado con lo apuntado.')
+              : haySaldo(cfg) ? `Partiendo de ${eur(cfg.saldoInicial!)} el ${fechaCorta(cfg.fechaInicial!)}; desde entonces la app suma y resta sola.` : 'Calculado con lo apuntado, partiendo de cero.'}
+          </div>
+          {cred && s && s.fecha.startsWith(mes) && <div className="mt-1 text-[13px] text-tinta2">De esa cifra, <b className="text-tinta">{eur(s.saldo)}</b> se pusieron a mano el {fechaCorta(s.fecha)}; el resto son gastos apuntados después.</div>}
+          {cred && antes > 0 && <div className="mt-1 text-[13px] text-tinta2">El mes pasado fueron <b className="text-tinta">{eur(antes)}</b> (se cobran en {mesNombre(mes)}).</div>}
+          <div className="mt-3 flex gap-2">
+            {!cred && <Dato k={aho ? 'Apartado este mes' : 'Entra este mes'} v={'+' + eurR(entra)} c="text-sube" />}
+            {!aho && <Dato k={cred ? 'Gastos apuntados' : 'Sale este mes'} v={(cred ? '' : '−') + eurR(sale)} c={cred ? '' : 'text-baja'} />}
+            {!cred && (llega > 0 || seVa > 0) && <Dato k="Movido entre cuentas" v={(llega - seVa > 0 ? '+' : llega - seVa < 0 ? '−' : '') + eurR(Math.abs(llega - seVa))} />}
+          </div>
+        </div>
+
+        {cats.length > 0 && (
+          <div className="rounded-[18px] bg-white px-4 py-3.5" data-desglose>
+            <div className="text-xs font-semibold text-apagado">En qué se ha ido en {mesNombre(mes)}</div>
+            <div className="mt-2 flex flex-col gap-2">
+              {cats.map(([c, v]) => (
+                <div key={c} className="flex items-center gap-2 text-[13px]">
+                  <span className="w-[112px] flex-none truncate text-tinta2">{c}</span>
+                  <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-fondo"><i className="block h-full rounded-full" style={{ width: (v / max) * 100 + '%', background: catDe(cfg, c).c }} /></span>
+                  <span className="num w-[70px] flex-none text-right font-semibold">{eurR(v)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {lista.length ? (
+          <div className="rounded-[18px] bg-white px-4 py-1" data-cuenta-lista>
+            <div className="pt-2.5 text-xs font-semibold text-apagado">Movimientos de {mesNombre(mes)}, el último primero</div>
+            {lista.slice(0, 60).map((m) => <FilaMov key={m.id} d={d} ui={ui} m={m} conFecha />)}
+          </div>
+        ) : <p className="nota px-1 text-center">Este mes aún no hay movimientos aquí.</p>}
+
+        {cred
+          ? <button className="btn-oscuro" onClick={() => ui.hoja(<HojaTraspaso d={d} ui={ui} previo={{ de: 'conjunta', a: id }} />)}>Ya la han cobrado: pagarla desde la conjunta</button>
+          : <button className="btn-oscuro" onClick={() => ui.hoja(<HojaTraspaso d={d} ui={ui} previo={cuenta ? { de: id } : { a: 'conjunta' }} />)}>Mover dinero</button>}
+        {aho && <button className="btn-claro" onClick={() => ui.ir('ahorro')}>Ver el ahorro y los objetivos</button>}
+        {!aho && <button className="btn-claro" onClick={() => { ui.cerrar(); ui.buscar(cuenta ? cuenta.nombre : ''); ui.setMesVista(mes); ui.ir('movimientos') }}>Verlo en Movimientos (otros meses)</button>}
       </div>
     </Hoja>
   )
