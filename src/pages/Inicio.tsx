@@ -1,12 +1,12 @@
 import { CalendarCheck, ChevronRight, PiggyBank, CloudAlert, CloudCheck, Save, SlidersHorizontal, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { FilaMov, Pildora, TituloTarjeta } from '../components/filas'
-import { avisar, Barra, HojaForm, IconoCat, Vacio } from '../components/ui'
+import { avisar, Barra, Hoja, HojaForm, IconoCat, Vacio } from '../components/ui'
 import HojaTraspaso from '../components/HojaTraspaso'
 import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
 import { useNube } from '../lib/nube'
-import { haySaldo, planDeudas, estadoDeudas, estadoIngresos, debeCredito, gastoDeHoy, ordenDesc, planMes, presupuestos, saldoCuenta, tono } from '../lib/calc'
+import { haySaldo, planDeudas, delMes, estadoDeudas, estadoFijos, estadoIngresos, debeCredito, gastoDeHoy, ordenDesc, planMes, presupuestos, saldoCuenta, tono } from '../lib/calc'
 import { aTexto, cap, eur, eurR, eurS, fechaCorta, fechaLarga, mesCorto, mesNombre, moverMes, num2, parseImporte } from '../lib/fmt'
 import { cierreMes, cuandoToca, loQueViene, ritmoAhorro } from '../lib/vista'
 import { ES_DEMO } from '../lib/demo'
@@ -313,7 +313,7 @@ export default function Inicio({ d, ui }: Props) {
         {pres.map((x) => {
           const pasado = x.sp - x.b, t = tono(x.p)
           return (
-            <button key={x.c.n} className="flex w-full flex-col gap-[7px] border-linea py-3 text-left [&+&]:border-t" onClick={() => { ui.setMesVista(mes); ui.ir('presupuesto') }}>
+            <button key={x.c.n} className="flex w-full flex-col gap-[7px] border-linea py-3 text-left [&+&]:border-t" onClick={() => ui.hoja(<HojaGrupo d={d} ui={ui} cat={x.c.n} mes={mes} />)} data-grupo>
               <div className="flex items-center gap-2.5">
                 <IconoCat cfg={cfg} cat={x.c.n} t={36} />
                 <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{x.c.n}</span>
@@ -324,7 +324,7 @@ export default function Inicio({ d, ui }: Props) {
             </button>
           )
         })}
-        <button className="flex w-full flex-col gap-[7px] border-linea py-3 text-left [&+&]:border-t" onClick={() => { ui.setMesVista(mes); ui.ir('presupuesto') }}>
+        <button className="flex w-full flex-col gap-[7px] border-linea py-3 text-left [&+&]:border-t" onClick={() => ui.hoja(<HojaGrupo d={d} ui={ui} cat={null} mes={mes} />)} data-grupo-fijos>
           <div className="flex items-center gap-2.5">
             <span className="grid h-9 w-9 flex-none place-items-center rounded-[11px] bg-tinta/10"><CalendarCheck size={18} /></span>
             <span className="min-w-0 flex-1 truncate text-[15px] font-bold">Gastos fijos</span>
@@ -386,5 +386,36 @@ function Seccion(p: { titulo: string; enlace: string; onEnlace: () => void }) {
       <h2 className="text-[17px] font-extrabold tracking-tight">{p.titulo}</h2>
       <button className="enlace" onClick={p.onEnlace}>{p.enlace}</button>
     </div>
+  )
+}
+
+/** Al tocar un grupo de «¿Cuánto me queda por gastar?»: sus gastos del mes, el último primero. Con `cat` nulo, los gastos fijos */
+function HojaGrupo({ d, ui, cat, mes }: Props & { cat: string | null; mes: string }) {
+  const x = cat ? presupuestos(d.cfg, d.movs, mes).find((y) => y.c.n === cat) : null
+  const fijos = cat ? null : estadoFijos(d.cfg, d.movs, mes)
+  // En los fijos cuentan los pagos enlazados y los que la app reconoce por su categoría
+  const ids = new Set(fijos?.filas.flatMap((r) => (r.m ? [r.m.id] : [])))
+  const lista = delMes(d.movs, mes).filter((m) => m.tipo === 'gasto' && (cat ? m.categoria === cat : !!m.fijo || ids.has(m.id))).sort(ordenDesc)
+  const total = lista.reduce((a, m) => a + m.importe, 0)
+  return (
+    <Hoja titulo={cat ?? 'Gastos fijos'} onCerrar={ui.cerrar} alta>
+      <div className="flex flex-col gap-3" data-hoja-grupo>
+        <div className="rounded-[18px] bg-white px-4 py-3">
+          <div className="text-xs font-semibold text-apagado">Gastado en {mesNombre(mes)}</div>
+          <div className="num mt-0.5 text-[26px] font-extrabold tracking-tight">{eur(total)}</div>
+          <div className="num mt-0.5 text-[13px] text-tinta2">
+            {x && x.b > 0 ? (x.sp > x.b ? `Os habéis pasado ${eur(x.sp - x.b)} del presupuesto de ${eur(x.b)}` : `Quedan ${eur(x.b - x.sp)} de ${eur(x.b)}`) : fijos ? (fijos.pend > 0 ? `Faltan por pagar ${eur(fijos.pend)} · ${fijos.pagados} de ${fijos.filas.length} pagados` : 'Todo pagado') : 'Sin presupuesto puesto'}
+            {lista.length > 0 && ` · ${lista.length === 1 ? '1 gasto' : lista.length + ' gastos'}`}
+          </div>
+        </div>
+        {lista.length ? (
+          <div className="rounded-[18px] bg-white px-4 py-1">{lista.map((m) => <FilaMov key={m.id} d={d} ui={ui} m={m} conFecha />)}</div>
+        ) : (
+          <p className="nota px-1 text-center">Este mes aún no hay gastos aquí.</p>
+        )}
+        {cat ? <button className="btn-verde" onClick={() => ui.mov(null, { tipo: 'gasto', cat })}>Apuntar un gasto de {cat}</button> : <button className="btn-verde" onClick={() => { ui.setMesVista(mes); ui.ir('presupuesto') }}>Ver y marcar los gastos fijos</button>}
+        {cat && <button className="btn-claro" onClick={() => { ui.cerrar(); ui.buscar(cat); ui.setMesVista(mes); ui.ir('movimientos') }}>Verlo en Movimientos (otros meses)</button>}
+      </div>
+    </Hoja>
   )
 }
