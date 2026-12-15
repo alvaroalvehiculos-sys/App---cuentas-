@@ -24,6 +24,14 @@ import Presupuesto from './pages/Presupuesto'
 import Resumen from './pages/Resumen'
 import type { Datos } from './types'
 
+/** Abajo solo hay tres pestañas; «Gastos» reúne movimientos, presupuesto y resumen */
+const GASTOS: Vista[] = ['movimientos', 'presupuesto', 'resumen']
+const ABAJO: { id: Vista; texto: string; icono: typeof House; de: Vista[] }[] = [
+  { id: 'inicio', texto: 'Inicio', icono: House, de: ['inicio', 'ahorro', 'ajustes'] },
+  { id: 'movimientos', texto: 'Gastos', icono: List, de: GASTOS },
+  { id: 'plan', texto: 'Plan', icono: Flag, de: ['plan', 'deudas'] },
+]
+/** Orden de las páginas al deslizar de lado */
 const BARRA: { id: Vista; texto: string; icono: typeof House }[] = [
   { id: 'inicio', texto: 'Inicio', icono: House },
   { id: 'movimientos', texto: 'Movimientos', icono: List },
@@ -45,6 +53,8 @@ export default function App() {
   // Pasar de pestaña deslizando: la de al lado se pinta mientras se arrastra
   const pista = useRef<HTMLDivElement>(null)
   const gesto = useRef<{ x: number; y: number; t: number; modo: 'h' | null; dx: number } | null>(null)
+  const [enGastos, setEnGastos] = useState<Vista>('movimientos')
+  useEffect(() => { if (GASTOS.includes(vista)) setEnGastos(vista) }, [vista])
   const [vecina, setVecina] = useState<{ v: Vista; lado: 1 | -1; top: number } | null>(null)
 
   // Con PIN: se vuelve a bloquear si la app pasa más de dos minutos en segundo plano
@@ -188,6 +198,13 @@ export default function App() {
               Ejemplo con datos inventados. Toca lo que quieras: al volver a abrirlo empieza de nuevo.
             </p>
           )}
+          {GASTOS.includes(vista) && (
+            <div className="mb-3.5 grid grid-cols-3 gap-1 rounded-2xl bg-white p-1" role="tablist" aria-label="Dentro de Gastos" data-subgastos>
+              {BARRA.filter((b) => GASTOS.includes(b.id)).map((b) => (
+                <button key={b.id} role="tab" aria-selected={vista === b.id} className={`rounded-xl py-2 text-[13.5px] font-semibold ${vista === b.id ? 'bg-tinta text-white' : 'text-tinta2'}`} onClick={() => { setMesVista(mesDe(hoy)); ui.ir(b.id) }}>{b.texto}</button>
+              ))}
+            </div>
+          )}
           <div ref={pista} className="relative" style={{ touchAction: 'pan-y' }} onTouchStart={alTocar} onTouchMove={alMover} onTouchEnd={alSoltar} onTouchCancel={alSoltar}>
             {pagina(vista, ui)}
             {vecina && (
@@ -199,11 +216,11 @@ export default function App() {
         </div>
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-linea bg-white/95 px-2.5 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur" aria-label="Secciones">
-        <div className="mx-auto grid max-w-[560px] grid-cols-5">
-          {BARRA.map((b) => {
-            const on = b.id === vista || (b.id === 'inicio' && (vista === 'deudas' || vista === 'ahorro' || vista === 'ajustes'))
+        <div className="mx-auto grid max-w-[560px] grid-cols-3">
+          {ABAJO.map((b) => {
+            const on = b.de.includes(vista)
             return (
-              <button key={b.id} aria-current={on ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 py-1.5 text-[11px] font-semibold ${on ? 'text-tinta' : 'text-apagado'}`} onClick={() => { if (b.id !== 'inicio') setMesVista(mesDe(hoy)); ui.ir(b.id) }}>
+              <button key={b.id} aria-current={on ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 py-1.5 text-[11px] font-semibold ${on ? 'text-tinta' : 'text-apagado'}`} onClick={() => { if (b.id !== 'inicio') setMesVista(mesDe(hoy)); ui.ir(b.id === 'movimientos' ? enGastos : b.id) }}>
                 <b.icono size={22} />
                 {b.texto}
               </button>
