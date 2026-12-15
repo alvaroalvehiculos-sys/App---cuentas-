@@ -19,7 +19,7 @@ export function FilaMov({ d, ui, m, conFecha }: Props & { m: Mov; conFecha?: boo
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-apagado">
           <span>{meta}</span>
           {(!esConj(m.pago) || m.pago === 'efectivo') && <Etiqueta>{nombrePago(d.cfg, m.pago)}</Etiqueta>}
-          {m.noSaldo && <Etiqueta>Ya estaba</Etiqueta>}
+          {m.noSaldo && <Etiqueta>{m.tipo === 'ingreso' ? 'Cobrado' : 'Pagado'}</Etiqueta>}
         </div>
       </div>
       <div className={`num whitespace-nowrap text-[15px] font-bold ${g ? 'text-baja' : 'text-sube'}`}>{g ? '−' : '+'}{eur(m.importe)}</div>
