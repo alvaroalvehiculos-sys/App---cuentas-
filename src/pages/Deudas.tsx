@@ -43,7 +43,7 @@ export default function Deudas({ d, ui }: Props) {
         <div className="text-[13px] text-[#b9cdd3]">Pendiente en total</div>
         <div className="num mb-2.5 mt-1 text-4xl font-extrabold tracking-tight" data-total>{eur(ds.queda)}</div>
         <Barra p={ds.ini ? ds.pagado / ds.ini : 0} color="#5be0b5" fondo="#ffffff1f" />
-        <div className="mt-2 flex justify-between text-xs text-[#a9c2c9]"><span>Pagado {eurR(ds.pagado)}</span><span>de {eurR(ds.ini)}</span></div>
+        <div className="mt-2 flex justify-between text-xs text-[#a9c2c9]"><span>Pagado {eurR(ds.pagado)} · <b className="text-white" data-pct-total>{pct(ds.pagado, ds.ini)}%</b></span><span>de {eurR(ds.ini)}</span></div>
       </div>
       {!ds.lista.length && <div className="rounded-[22px] bg-white"><Vacio>No hay deudas apuntadas.</Vacio></div>}
       {ds.lista.map((x) => {
@@ -58,7 +58,7 @@ export default function Deudas({ d, ui }: Props) {
             </div>
             <Barra p={x.inicial ? x.pagado / x.inicial : 0} color="#0f9f77" />
             <div className="flex items-center justify-between gap-2 text-xs text-apagado">
-              <span>Pagado {eur(x.pagado)} de {eur(x.inicial)}{fines.has(x.id) && <span data-fin><br />Según el plan, saldada en <b className="text-tinta2">{mesNombre(fines.get(x.id)!)} de {fines.get(x.id)!.slice(0, 4)}</b></span>}</span>
+              <span><b className="text-sube" data-pct>{pct(x.pagado, x.inicial)}% pagado</b> · {eur(x.pagado)} de {eur(x.inicial)}{fines.has(x.id) && <span data-fin><br />Según el plan, saldada en <b className="text-tinta2">{mesNombre(fines.get(x.id)!)} de {fines.get(x.id)!.slice(0, 4)}</b></span>}</span>
               {hecha || x.auto ? (x.saldaEl && !hecha ? <Etiqueta>Se salda sola el {fechaCorta(x.saldaEl)}</Etiqueta> : null) : <span className="rounded-[9px] bg-tinta px-3 py-1.5 text-xs font-bold text-white">He pagado</span>}
             </div>
           </div>
@@ -116,3 +116,6 @@ function HojaDeuda({ d, ui, deuda }: Props & { deuda?: Deuda }) {
     </Hoja>
   )
 }
+
+/** Porcentaje pagado, sin llegar a 100 hasta que esté saldada del todo */
+const pct = (pagado: number, total: number) => (total > 0 ? Math.max(0, Math.min(100, pagado >= total - 0.005 ? 100 : Math.floor((pagado / total) * 100))) : 0)
