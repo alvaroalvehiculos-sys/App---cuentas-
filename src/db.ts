@@ -174,3 +174,11 @@ export async function sembrarDemo(): Promise<void> {
     await db.ajustes.put({ clave: 'config', valor: d.config })
   })
 }
+
+/** Trae de golpe una tanda de movimientos (de un archivo); se puede deshacer entera */
+export async function traerMovs(nuevos: Omit<Mov, 'id' | 'mod'>[]) {
+  const ahora = Date.now()
+  const lista = nuevos.map((m) => ({ ...m, id: nuevoId(), mod: ahora })) as Mov[]
+  await db.movs.bulkPut(lista)
+  apuntarPaso(`los ${lista.length} movimientos traídos`, async () => { await db.movs.bulkPut(lista.map((m) => ({ ...m, borrado: true, mod: Date.now() }))) })
+}

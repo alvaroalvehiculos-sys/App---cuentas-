@@ -3,8 +3,9 @@ import { useRef, useState } from 'react'
 import { Cabecera, TituloTarjeta } from '../components/filas'
 import { EstadoNube, FormNube } from '../components/Nube'
 import { avisar, Hoja, HojaForm, Icono, ICONOS } from '../components/ui'
+import HojaExtracto from '../components/HojaExtracto'
 import type { Props } from '../ctx'
-import { cambiarConfig, db, exportar, importarArchivo, nuevoId } from '../db'
+import { cambiarConfig, db, exportar, importarArchivo, nuevoId, traerMovs } from '../db'
 import { hayPin, pinCorrecto, ponerPin, quitarPin } from '../lib/seguro'
 import { COLORES, COLORES_CUENTA } from '../lib/config'
 import { aTexto, eur, fechaCorta, mesDe, mesNombre, parseImporte } from '../lib/fmt'
@@ -161,6 +162,7 @@ export default function Ajustes({ d, ui }: Props) {
         <TituloTarjeta>Poner al día</TituloTarjeta>
         <p className="nota -mt-2">Cuando cambie el plan o queráis cuadrar con el banco. No borra nada de lo apuntado.</p>
         <button className="btn-verde" onClick={() => ui.hoja(<HojaSaldos d={d} ui={ui} />)}>Poner el dinero de cada cuenta</button>
+        <button className="btn-oscuro" onClick={() => ui.hoja(<HojaExtracto d={d} ui={ui} />)} data-extracto>Leer extracto del banco</button>
         <button className="btn-oscuro" onClick={() => ui.hoja(<HojaPlan d={d} ui={ui} />)}>Cargar un plan nuevo</button>
       </div>
 
@@ -300,8 +302,7 @@ function HojaPegar({ d, ui }: Props) {
     try {
       const r = leer(texto)
       if (!r.nuevos.length) return setError(r.repetidos ? 'Esos movimientos ya estaban todos.' : 'No he encontrado movimientos en lo que has pegado.')
-      const ahora = Date.now()
-      await db.movs.bulkPut(r.nuevos.map((m) => ({ ...m, id: nuevoId(), mod: ahora })))
+      await traerMovs(r.nuevos)
       avisar(`${r.nuevos.length} movimientos traídos${r.repetidos ? ` (${r.repetidos} ya estaban)` : ''}`)
       ui.cerrar()
     } catch (e) {

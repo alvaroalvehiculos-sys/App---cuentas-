@@ -142,6 +142,8 @@ export interface Config {
   metas: Record<string, number>
   /** Objetivos de ahorro, en euros (por ejemplo 1000, 5000, 10000) */
   objetivosAhorro?: number[]
+  /** Lo aprendido al leer extractos del banco: «gasto|texto del comercio» → qué hacer con él */
+  reglasBanco?: Record<string, string>
   saldos: Record<string, { saldo: number; fecha: string; momento?: string }>
   /** Solo en memoria (no se guarda): los traspasos, para que los saldos los tengan en cuenta */
   traspasos?: Mov[]
