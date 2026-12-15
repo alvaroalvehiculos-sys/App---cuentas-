@@ -3,10 +3,13 @@ export type Tipo = 'gasto' | 'ingreso'
 export interface Mov {
   id: string
   fecha: string
-  tipo: Tipo
+  /** 'traspaso' mueve dinero entre vuestras cuentas: ni gasto ni ingreso */
+  tipo: Tipo | 'traspaso'
   importe: number
   categoria: string
   concepto: string
+  /** En un traspaso, a dónde va el dinero ('conjunta' o el id de una cuenta); de dónde sale va en `pago` */
+  a?: string
   /** Nombre de quien lo apunta */
   quien: string
   /** 'conjunta', 'efectivo' o el id de una cuenta */
@@ -140,11 +143,16 @@ export interface Config {
   /** Objetivos de ahorro, en euros (por ejemplo 1000, 5000, 10000) */
   objetivosAhorro?: number[]
   saldos: Record<string, { saldo: number; fecha: string; momento?: string }>
+  /** Solo en memoria (no se guarda): los traspasos, para que los saldos los tengan en cuenta */
+  traspasos?: Mov[]
   mod: number
 }
 
 export interface Datos {
   cfg: Config
+  /** Gastos e ingresos (sin traspasos) */
   movs: Mov[]
+  /** Dinero movido entre cuentas */
+  traspasos: Mov[]
   deudas: Deuda[]
 }

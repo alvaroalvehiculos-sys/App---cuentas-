@@ -45,7 +45,7 @@ export async function deshacer(): Promise<string | null> {
 }
 const euros = (n: number) => n.toFixed(2).replace('.', ',') + ' €'
 
-export const guardarConfig = (c: Config) => db.ajustes.put({ clave: 'config', valor: { ...c, mod: Date.now() } })
+export const guardarConfig = (c: Config) => db.ajustes.put({ clave: 'config', valor: { ...c, traspasos: undefined, mod: Date.now() } })
 export async function cambiarConfig(cambio: Partial<Config> | ((c: Config) => Partial<Config>)) {
   const antes = await leerConfig()
   const c = antes ?? configInicial()

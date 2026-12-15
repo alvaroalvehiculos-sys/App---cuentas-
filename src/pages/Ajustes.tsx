@@ -293,7 +293,7 @@ function HojaPegar({ d, ui }: Props) {
   const [error, setError] = useState('')
   const [parecidos, setParecidos] = useState(true)
   const archivo = useRef<HTMLInputElement>(null)
-  const leer = (t: string) => movimientosPegados(t, d.cfg, d.deudas, d.movs, parecidos)
+  const leer = (t: string) => movimientosPegados(t, d.cfg, d.deudas, [...d.movs, ...d.traspasos], parecidos)
   let previa: ReturnType<typeof leer> | null = null
   try { previa = texto.trim() ? leer(texto) : null } catch { previa = null }
   const traer = async () => {

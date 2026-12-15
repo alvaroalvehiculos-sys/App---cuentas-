@@ -1,6 +1,6 @@
 import type { Config, Deuda, Mov } from '../types'
 import { catDe } from './config'
-import { ahorro, delMes, enSaldo, esConj, estadoDeudas, estadoFijos, estadoIngresos, haySaldo, planDeudas, planMes, presupuestos, saldoConjunta, signo } from './calc'
+import { ahorro, delMes, enSaldo, esConj, estadoDeudas, estadoFijos, estadoIngresos, haySaldo, planDeudas, planMes, presupuestos, saldoConjunta, signo, traspasosConjunta } from './calc'
 import { diasDelMes, mesDe, moverMes, pad, r2 } from './fmt'
 
 // ---------- Lo que viene: lo que falta por pasar este mes y cómo quedará la cuenta ----------
@@ -224,7 +224,7 @@ export function mediaCategoria(movs: Mov[], cat: string, hoy: string) {
 export function saldoDiario(cfg: Config, movs: Mov[], k: string, hoy: string) {
   if (k > mesDe(hoy)) return null
   const real = (m: Mov) => m.fechaReal ?? m.fecha
-  const cuentan = movs.filter((m) => esConj(m.pago) && enSaldo(cfg, m))
+  const cuentan = [...movs.filter((m) => esConj(m.pago)), ...traspasosConjunta(cfg)].filter((m) => enSaldo(cfg, m))
   const ahora = saldoConjunta(cfg, movs)
   const ultimo = k === mesDe(hoy) ? Number(hoy.slice(8)) : diasDelMes(k)
   const desde = haySaldo(cfg) ? cfg.fechaInicial! : cuentan.reduce((a, m) => (real(m) < a ? real(m) : a), hoy)

@@ -15,6 +15,7 @@ import { configInicial } from './lib/config'
 import { hoyISO, mesDe, parseImporte } from './lib/fmt'
 import Ahorro from './pages/Ahorro'
 import Ajustes from './pages/Ajustes'
+import HojaTraspaso from './components/HojaTraspaso'
 import Deudas from './pages/Deudas'
 import Inicio from './pages/Inicio'
 import Movimientos from './pages/Movimientos'
@@ -105,7 +106,7 @@ export default function App() {
   }, [oscuro, cfg])
 
   const d: Datos | null = useMemo(
-    () => (cfg && movsTodos && deudasTodas ? { cfg, movs: movsTodos.filter((m) => !m.borrado), deudas: deudasTodas.filter((x) => !x.borrado).sort((a, b) => a.orden - b.orden) } : null),
+    () => (cfg && movsTodos && deudasTodas ? (() => { const vivos = movsTodos.filter((m) => !m.borrado), traspasos = vivos.filter((m) => m.tipo === 'traspaso'); return { cfg: { ...cfg, traspasos }, movs: vivos.filter((m) => m.tipo !== 'traspaso'), traspasos, deudas: deudasTodas.filter((x) => !x.borrado).sort((a, b) => a.orden - b.orden) } })() : null),
     [cfg, movsTodos, deudasTodas],
   )
   if (cerrada) return <Candado onAbrir={() => setCerrada(false)} />
@@ -121,7 +122,7 @@ export default function App() {
     },
     hoja: setHoja,
     cerrar: () => setHoja(null),
-    mov: (m, previo) => setHoja(<HojaMov key={Date.now()} d={d} ui={ui} mov={m} previo={previo} />),
+    mov: (m, previo) => setHoja(m?.tipo === 'traspaso' ? <HojaTraspaso key={Date.now()} d={d} ui={ui} mov={m} /> : <HojaMov key={Date.now()} d={d} ui={ui} mov={m} previo={previo} />),
     mesVista,
     setMesVista,
     buscar: setQ,

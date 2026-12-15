@@ -224,6 +224,18 @@ describe('utilidades', () => {
     expect(debeCredito(c, ms, 'visa', '2030-04')).toBe(60)
     expect(debeCredito(cfg(), ms, 'visa', '2030-03')).toBe(65)
   })
+  it('mover dinero entre cuentas no es gasto ni ingreso, pero cambia los saldos', () => {
+    const t = (x: Partial<Mov>) => mov({ tipo: 'traspaso', categoria: 'Traspaso', concepto: '', ...x })
+    const base = { ...cfg(), saldoInicial: 100, fechaInicial: '2030-03-01', saldos: { rev: { saldo: 500, fecha: '2030-03-01' } } }
+    const traspasos = [t({ fecha: '2030-03-05', importe: 300, pago: 'rev', a: 'conjunta' }), t({ fecha: '2030-03-06', importe: 40, pago: 'conjunta', a: 'rev' }), t({ fecha: '2030-03-07', importe: 50, pago: 'conjunta', a: 'visa' }), t({ fecha: '2030-03-08', importe: 999, pago: 'rev', a: 'conjunta', noSaldo: true })]
+    const c = { ...base, traspasos }
+    expect(saldoConjunta(c, [])).toBe(100 + 300 - 40 - 50)
+    expect(saldoCuenta(c, [], 'rev')).toBe(500 - 300 + 40)
+    expect(saldoConjunta(base, [])).toBe(100)
+    const r = movimientosPegados('Fecha;Tipo;Importe;Categoría;Concepto;Quién;Cuenta;Destino;Nota\n09/03/2030;Traspaso;25;;;;Mi banco;Conjunta;\n09/03/2030;Traspaso;25;;;;Conjunta;Conjunta;', c, [], [])
+    expect(r.malos).toBe(1)
+    expect(r.nuevos[0]).toMatchObject({ tipo: 'traspaso', pago: 'rev', a: 'conjunta', importe: 25 })
+  })
   it('al volcar un extracto no repite lo que ya parece apuntado', () => {
     const ya = [mov({ fecha: '2030-03-09', importe: 88.40, categoria: 'Gastos de casa', concepto: 'Luz' }), mov({ fecha: '2030-03-02', importe: 601, categoria: 'Alquiler', concepto: 'Alquiler', fijo: 'alq' })]
     const texto = 'Fecha;Tipo;Importe;Categoría;Concepto;Quién;Cuenta;Nota\n10/03/2030;Gasto;88,40;Gastos de casa;Eléctrica;;;Ya estaba\n05/03/2030;Gasto;600;Alquiler;Alquiler;;;Ya estaba\n11/03/2030;Gasto;88,40;Compra;Otro súper;;;Ya estaba\n20/03/2030;Gasto;30;Compra;Súper;;;Ya estaba'

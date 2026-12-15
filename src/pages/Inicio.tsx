@@ -2,6 +2,7 @@ import { CalendarCheck, ChevronRight, PiggyBank, CloudAlert, CloudCheck, Save, S
 import { useState } from 'react'
 import { FilaMov, Pildora, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, HojaForm, IconoCat, Vacio } from '../components/ui'
+import HojaTraspaso from '../components/HojaTraspaso'
 import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
 import { useNube } from '../lib/nube'
@@ -58,6 +59,7 @@ export default function Inicio({ d, ui }: Props) {
           await cambiarConfig((k) => ({ saldos: { ...k.saldos, [c.id]: { saldo: s, fecha: hoy, momento: new Date().toISOString() } } }))
           avisar('Saldo guardado')
         }}
+        secundario={{ texto: 'Mover dinero de aquí a otra cuenta', accion: () => ui.hoja(<HojaTraspaso d={d} ui={ui} previo={{ de: c.id }} />) }}
         onCerrar={ui.cerrar}
       />,
     )

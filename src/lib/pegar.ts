@@ -49,7 +49,7 @@ export function movimientosPegados(texto: string, cfg: Config, deudas: Deuda[], 
   const filas = leerTabla(texto)
   const cab = filas[0]?.map((c) => c.toLowerCase()) ?? []
   const col = (...ns: string[]) => cab.findIndex((c) => ns.some((n) => c.startsWith(n)))
-  const iF = col('fecha'), iT = col('tipo'), iI = col('importe'), iC = col('categor'), iN = col('concepto'), iQ = col('qui'), iP = col('cuenta', 'pago'), iNota = col('nota')
+  const iF = col('fecha'), iT = col('tipo'), iI = col('importe'), iC = col('categor'), iN = col('concepto'), iQ = col('qui'), iP = col('cuenta', 'pago'), iNota = col('nota'), iA = col('destino', 'va a')
   if (iF < 0 || iT < 0 || iI < 0 || iC < 0) throw new Error('No encuentro las columnas Fecha, Tipo, Importe y Categoría. Copia la hoja entera, con la primera fila.')
   const clave = (m: Pick<Mov, 'fecha' | 'tipo' | 'importe' | 'categoria' | 'concepto'>) => [m.fecha, m.tipo, m.importe.toFixed(2), m.categoria, m.concepto].join('|').toLowerCase()
   const vistos = new Map<string, number>()
@@ -61,9 +61,10 @@ export function movimientosPegados(texto: string, cfg: Config, deudas: Deuda[], 
     if (f.every((c) => !c)) return
     const fecha = leerFecha(f[iF] ?? '')
     const importe = Math.abs(parseImporte(f[iI]))
-    if (!fecha || !(importe > 0) || !f[iC]) return void malos++
-    const tipo = /^ingreso/i.test(f[iT] ?? '') ? 'ingreso' : 'gasto'
-    const categoria = f[iC]
+    const traspaso = /^trasp/i.test(f[iT] ?? '')
+    if (!fecha || !(importe > 0) || (!f[iC] && !traspaso)) return void malos++
+    const tipo = traspaso ? 'traspaso' : /^ingreso/i.test(f[iT] ?? '') ? 'ingreso' : 'gasto'
+    const categoria = traspaso ? 'Traspaso' : f[iC]
     const concepto = iN >= 0 ? f[iN] ?? '' : ''
     const m: Omit<Mov, 'id' | 'mod'> = { fecha, tipo, importe, categoria, concepto, quien: iQ >= 0 ? f[iQ] ?? '' : '', pago: 'conjunta', creado: new Date(Date.now() + n).toISOString() }
     const k = clave(m)
@@ -76,6 +77,16 @@ export function movimientosPegados(texto: string, cfg: Config, deudas: Deuda[], 
     if (igual(p, 'efectivo')) m.pago = 'efectivo'
     else if (p && !igual(p, 'conjunta') && !igual(p, 'cuenta')) m.pago = cfg.cuentas.find((c) => igual(c.nombre, p))?.id ?? p
     if (iNota >= 0 && /ya estaba/i.test(f[iNota] ?? '')) m.noSaldo = true
+    if (traspaso) {
+      // De dónde sale va en «Cuenta» y a dónde llega en «Destino»; lo que no se reconoce es la conjunta
+      const sitio = (x: string) => (!x || igual(x, 'conjunta') ? 'conjunta' : cfg.cuentas.find((c) => igual(c.nombre, x))?.id ?? null)
+      const de = sitio(p), a = sitio(iA >= 0 ? f[iA] ?? '' : '')
+      if (!de || !a || de === a) return void malos++
+      m.pago = de
+      m.a = a
+      nuevos.push(m)
+      return
+    }
     if (tipo === 'gasto') {
       // «Gastos varios · luz» también cuenta como pago del fijo «Gastos varios»
       const fijo = cfg.fijos.find((x) => x.cat === categoria && (igual(x.n, concepto) || concepto.toLowerCase().startsWith(x.n.toLowerCase() + ' · ')))

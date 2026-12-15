@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { ES_DEMO } from '../lib/demo'
 import type { Props } from '../ctx'
@@ -9,6 +9,18 @@ import type { Mov } from '../types'
 import { IconoCat } from './ui'
 
 export function FilaMov({ d, ui, m, conFecha }: Props & { m: Mov; conFecha?: boolean }) {
+  if (m.tipo === 'traspaso') {
+    return (
+      <button className="flex w-full items-center gap-3 border-linea py-2.5 text-left [&+&]:border-t" onClick={() => ui.mov(m)} data-traspaso>
+        <span className="grid h-[42px] w-[42px] flex-none place-items-center rounded-[14px] bg-fondo text-tinta2"><ArrowLeftRight size={19} /></span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[15px] font-semibold">{nombrePago(d.cfg, m.pago)} → {nombrePago(d.cfg, m.a)}</div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-apagado"><span>{[conFecha ? fechaCorta(m.fecha) : null, 'Traspaso', m.concepto].filter(Boolean).join(' · ')}</span>{m.noSaldo && <Etiqueta>Hecho</Etiqueta>}</div>
+        </div>
+        <div className="num whitespace-nowrap text-[15px] font-bold text-tinta2">{eur(m.importe)}</div>
+      </button>
+    )
+  }
   const g = m.tipo === 'gasto'
   const meta = [conFecha ? fechaCorta(m.fecha) : null, m.concepto ? m.categoria : null, m.quien].filter(Boolean).join(' · ')
   return (

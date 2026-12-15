@@ -1,3 +1,5 @@
+import { ArrowLeftRight } from 'lucide-react'
+import HojaTraspaso from './HojaTraspaso'
 import { ChevronDown, ChevronLeft, Copy, Delete } from 'lucide-react'
 import { useState } from 'react'
 import { type Props } from '../ctx'
@@ -18,7 +20,7 @@ const aTeclado = (n: number) => {
 export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | null; previo?: { tipo?: Tipo; cat?: string; pago?: string; quien?: string } }) {
   const { cfg } = d
   const hoy = ui.hoy
-  const [tipo, setTipo] = useState<Tipo>(mov?.tipo ?? previo?.tipo ?? 'gasto')
+  const [tipo, setTipo] = useState<Tipo>((mov && mov.tipo !== 'traspaso' ? mov.tipo : null) ?? previo?.tipo ?? 'gasto')
   const [cat, setCat] = useState<string | null>(mov?.categoria ?? previo?.cat ?? null)
   const [paso, setPaso] = useState<1 | 2>(mov || previo?.cat ? 2 : 1)
   const [imp, setImp] = useState(() => (mov ? aTeclado(mov.importe) : ''))
@@ -88,6 +90,11 @@ export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | nu
       {paso === 1 ? (
         <div>
           <div className="flex"><Segmentos etiqueta="Tipo" valor={tipo} onCambio={setTipo} opciones={[{ valor: 'gasto', texto: 'Gasto' }, { valor: 'ingreso', texto: 'Ingreso' }]} /></div>
+          {!mov && (
+            <button className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl border border-linea bg-white py-2.5 text-[14px] font-semibold text-tinta2 active:scale-[0.98]" onClick={() => ui.hoja(<HojaTraspaso d={d} ui={ui} />)} data-mover>
+              <ArrowLeftRight size={17} />Mover dinero entre cuentas
+            </button>
+          )}
           {siempre.length > 0 && (
             <div className="mt-3.5" data-siempre>
               <div className="text-xs font-semibold text-apagado">Lo de siempre</div>

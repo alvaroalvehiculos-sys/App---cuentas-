@@ -22,9 +22,20 @@ export const haySaldo = (cfg: Config) => cfg.saldoInicial != null && isFinite(cf
 export const enSaldo = (cfg: Config, m: Mov) => (haySaldo(cfg) ? cuentaDesde(m, cfg.fechaInicial, cfg.saldoMomento) : !m.noSaldo)
 
 /** Saldo de la cuenta conjunta: saldo de partida (o cero si aún no se ha puesto) más lo que entra y menos lo que sale */
+/** Los traspasos vistos desde la conjunta: lo que sale de ella resta y lo que le llega suma */
+export function traspasosConjunta(cfg: Config): Mov[] {
+  const r: Mov[] = []
+  for (const t of cfg.traspasos ?? []) {
+    if (t.pago === 'conjunta' && t.a !== 'conjunta') r.push({ ...t, tipo: 'gasto', pago: 'conjunta' })
+    else if (t.a === 'conjunta' && t.pago !== 'conjunta') r.push({ ...t, tipo: 'ingreso', pago: 'conjunta' })
+  }
+  return r
+}
+
 export function saldoConjunta(cfg: Config, movs: Mov[]): number {
   let s = haySaldo(cfg) ? cfg.saldoInicial! : 0
   for (const m of movs) if (esConj(m.pago) && enSaldo(cfg, m)) s += signo(m)
+  for (const m of traspasosConjunta(cfg)) if (enSaldo(cfg, m)) s += signo(m)
   return r2(s)
 }
 
@@ -40,6 +51,11 @@ export function saldoCuenta(cfg: Config, movs: Mov[], id: string): number | null
     if (c.tipo === 'ahorro') {
       if (m.tipo === 'gasto' && ahorro.has(m.categoria)) { t += m.importe; toca = true }
     } else if (m.pago === id) { t += signo(m); toca = true }
+  }
+  for (const m of cfg.traspasos ?? []) {
+    if (m.pago === m.a || !cuentaDesde(m, s?.fecha, s?.momento)) continue
+    if (m.pago === id) { t -= m.importe; toca = true }
+    else if (m.a === id) { t += m.importe; toca = true }
   }
   // Sin saldo puesto y sin nada apuntado en ella, no hay nada que enseñar
   return toca ? r2(t) : null
