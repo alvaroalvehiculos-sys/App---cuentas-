@@ -1,6 +1,6 @@
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Cabecera, TituloTarjeta } from '../components/filas'
+import { Cabecera, Plegable, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, Hoja, HojaForm, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
@@ -115,8 +115,7 @@ export default function Plan({ d, ui }: Props) {
       )}
 
       {(base || (ritmo && ritmo.media > 0)) && (
-        <div className="tarjeta" data-vivo>
-          <TituloTarjeta derecha={difRitmo != null && ritmo!.media > 0 ? <span className={`pildora ${difRitmo > 0 ? 'bg-aviso/10 text-aviso' : 'bg-sube/10 text-sube'}`}>{difRitmo > 0 ? `${nMeses(difRitmo)} más tarde` : difRitmo < 0 ? `${nMeses(-difRitmo)} antes` : 'Como el plan'}</span> : undefined}>Cómo vais de verdad</TituloTarjeta>
+        <Plegable id="p-vivo" titulo="Cómo vais de verdad" derecha={difRitmo != null && ritmo!.media > 0 ? <span className={`pildora ${difRitmo > 0 ? 'bg-aviso/10 text-aviso' : 'bg-sube/10 text-sube'}`}>{difRitmo > 0 ? `${nMeses(difRitmo)} más tarde` : difRitmo < 0 ? `${nMeses(-difRitmo)} antes` : 'Como el plan'}</span> : undefined} resumen={ritmo && ritmo.media > 0 ? <>Pagáis unos {eurR(ritmo.media)} al mes{ritmo.fin && ritmo.queda > 0 ? <> · acabáis en {mesNombre(ritmo.fin)} de {ritmo.fin.slice(0, 4)}</> : ''}</> : 'Probad qué pasa si ponéis más cada mes'}>
           {ritmo && ritmo.media > 0 ? (
             <p className="text-[15px] leading-snug text-tinta2" data-ritmo>
               {ritmo.n === 1 ? 'El mes pasado pagasteis' : `En los últimos ${ritmo.n} meses habéis pagado de media`} <b className="num text-tinta">{eurR(ritmo.media)}{ritmo.n > 1 ? ' al mes' : ''}</b> de deuda.
@@ -141,7 +140,7 @@ export default function Plan({ d, ui }: Props) {
               <p className="nota mt-2">Sigue el mes a mes del plan y manda el dinero de más a la primera deuda de la lista. No cuenta intereses ni los préstamos que bajan solos con su cuota.</p>
             </div>
           )}
-        </div>
+        </Plegable>
       )}
 
       <div className="tarjeta" data-mesames>
@@ -161,8 +160,7 @@ export default function Plan({ d, ui }: Props) {
         {pd && todos && <button className="btn-gris mt-2 !min-h-11" onClick={() => setTodos(false)}>Ver solo los próximos</button>}
       </div>
 
-      <div className="tarjeta">
-        <TituloTarjeta derecha={<button className="enlace flex items-center gap-1" onClick={() => hojaHito()}><Plus size={16} />Añadir</button>}>Hitos</TituloTarjeta>
+      <Plegable id="p-hitos" titulo="Hitos" derecha={<button className="enlace flex items-center gap-1" onClick={() => hojaHito()}><Plus size={16} />Añadir</button>} resumen={siguiente ? <>Lo siguiente: <b className="text-tinta">{siguiente.t}</b> · {mesLargo(siguiente.m).toLowerCase()}</> : hitos.length ? 'Todos cumplidos' : 'Los pasos del plan'}>
         {!hitos.length && <Vacio>Poned aquí los pasos del plan: «en marzo, primera deuda pagada», «en septiembre, colchón de 1.500 €»…</Vacio>}
         <div className="mt-1.5">
           {hitos.map((h, i) => {
@@ -180,10 +178,9 @@ export default function Plan({ d, ui }: Props) {
             )
           })}
         </div>
-      </div>
+      </Plegable>
 
-      <div className="tarjeta">
-        <TituloTarjeta derecha={<button className="enlace" onClick={() => ui.ir('deudas')}>Ver deudas</button>}>Orden de las deudas</TituloTarjeta>
+      <Plegable id="p-orden" titulo="Orden de las deudas" derecha={<button className="enlace" onClick={() => ui.ir('deudas')}>Ver deudas</button>} resumen={ds.siguiente ? <>Ahora toca: <b className="text-tinta">{ds.siguiente.nombre}</b></> : `${ds.lista.length} deudas`}>
         {!ds.lista.length && <Vacio>Sin deudas apuntadas.</Vacio>}
         {ds.lista.map((x, i) => (
           <div key={x.id} className="flex items-center justify-between gap-2.5 border-linea py-2.5 text-sm text-tinta2 [&+&]:border-t">
@@ -191,17 +188,15 @@ export default function Plan({ d, ui }: Props) {
             <b className="whitespace-nowrap text-tinta">{x.queda <= 0.005 ? <span className="text-sube">Pagada ✓</span> : eurR(x.queda)}</b>
           </div>
         ))}
-      </div>
+      </Plegable>
 
-      <div className="tarjeta">
-        <TituloTarjeta>Cada mes</TituloTarjeta>
+      <Plegable id="p-cada" titulo="Cada mes" resumen="Lo que se aparta y los límites del día a día">
         {ahorro > 0 && <Renglon a="Ahorro, lo primero (pagaros a vosotros)" b={eurR(ahorro)} />}
         {diario.map((c) => <Renglon key={c.n} a={c.n} b={eurR(c.b!)} />)}
         <Renglon a="Todo lo que sobre" b={ds.queda > 0 ? 'a deudas' : 'a ahorro'} />
-      </div>
+      </Plegable>
 
-      <div className="tarjeta">
-        <TituloTarjeta derecha={<button className="enlace" onClick={hojaReglas}>Cambiar</button>}>Las reglas</TituloTarjeta>
+      <Plegable id="p-reglas" titulo="Las reglas" derecha={<button className="enlace" onClick={hojaReglas}>Cambiar</button>} resumen={`${cfg.reglas.length} reglas para no salirse del camino`}>
         <ol>
           {cfg.reglas.map((r, i) => {
             const corte = r.indexOf('. ')
@@ -213,7 +208,7 @@ export default function Plan({ d, ui }: Props) {
             )
           })}
         </ol>
-      </div>
+      </Plegable>
     </div>
   )
 }

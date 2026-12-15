@@ -67,7 +67,7 @@ export default function Inicio({ d, ui }: Props) {
   const despues = ds.lista.filter((x) => x.queda > 0 && !x.auto && x.id !== sig?.id).slice(0, 2).map((x) => x.nombre)
   const np = sig?.inicial ? Math.min(1, sig.pagado / sig.inicial) : 0
   const ing = estadoIngresos(cfg, movs, mes)
-  const ultimos = [...movs].sort(ordenDesc).slice(0, 5)
+  const ultimos = [...movs].sort(ordenDesc).slice(0, 3)
   const colorPlan = plan.estado === 'mal' ? '#e0533d' : plan.estado === 'ojo' ? '#d98a12' : '#0f9f77'
   const frac = plan.libre > 0 ? Math.min(1, plan.diasQuedan / plan.diasMes) : 1
   const viene = loQueViene(cfg, d.deudas, movs, hoy)
@@ -81,6 +81,7 @@ export default function Inicio({ d, ui }: Props) {
   const haceDias = (f: string) => (f ? Math.round((Date.parse(hoy) - Date.parse(f)) / 864e5) : 999)
   const pideCopia = !ES_DEMO && !nube.conectada && movs.length >= 15 && haceDias(ultimaCopia) > 30 && haceDias(posponer) > 14
   const [todoViene, setTodoViene] = useState(false)
+  const [verViene, setVerViene] = useState(false)
   const irPresu = () => { ui.setMesVista(mes); ui.ir('presupuesto') }
 
   return (
@@ -236,14 +237,6 @@ export default function Inicio({ d, ui }: Props) {
           {viene.hay && <>
             <div className="text-[13px] font-semibold text-apagado">El día {viene.diasMes} quedarán en la conjunta</div>
             <div className={`num mt-0.5 text-[30px] font-extrabold leading-tight tracking-tight ${viene.finMes < 0 ? 'text-baja' : ''}`} data-finmes>{E(Math.round(viene.finMes)).replace(',00', '')}</div>
-            <div className="mt-3 flex flex-col gap-1.5 rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13px] text-tinta2">
-              <Linea a="Saldo de hoy" b={E(viene.saldo)} />
-              {viene.entra > 0 && <Linea a="Falta por entrar" b={'+' + E(viene.entra)} />}
-              {viene.sale > 0 && <Linea a="Recibos que faltan" b={'−' + E(viene.sale)} />}
-              {viene.aDeudas > 0 && <Linea a="Pagos a deudas según el plan" b={'−' + E(viene.aDeudas)} />}
-              {viene.diario > 0 && <Linea a="Lo que queda del día a día" b={'−' + E(viene.diario)} />}
-              {viene.meta != null && <div className="border-t border-linea pt-1.5 text-[12.5px] leading-snug">La meta del plan es tener {eurR(viene.meta)}: {viene.finMes >= viene.meta ? <b className="text-sube">sobran {eurR(viene.finMes - viene.meta)}</b> : <b className="text-aviso">faltan {eurR(viene.meta - viene.finMes)}</b>}.</div>}
-            </div>
           </>}
           {viene.avisos.length > 0 && (
             <div className={`flex flex-col gap-2 ${viene.hay ? 'mt-3' : ''}`} data-avisos>
@@ -260,7 +253,18 @@ export default function Inicio({ d, ui }: Props) {
               <b>De aquí a 7 días:</b>{viene.semana.sale > 0 ? <> salen {eurR(viene.semana.sale)}</> : ''}{viene.semana.sale > 0 && viene.semana.entra > 0 ? ' y' : ''}{viene.semana.entra > 0 ? <> entran {eurR(viene.semana.entra)}</> : ''}.
             </div>
           )}
-          {pasos.length > 0 && (
+          {viene.hay && <button className="mt-3 w-full border-t border-linea pt-3 text-left text-[13.5px] font-bold text-[#2b5d6b]" onClick={() => setVerViene(!verViene)} aria-expanded={verViene} data-verviene>{verViene ? 'Ocultar el detalle ▴' : pasos.length ? `Ver las cuentas y los ${pasos.length} pagos y cobros que faltan ▾` : 'Ver las cuentas ▾'}</button>}
+          {verViene && viene.hay && <>
+            <div className="mt-3 flex flex-col gap-1.5 rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13px] text-tinta2">
+              <Linea a="Saldo de hoy" b={E(viene.saldo)} />
+              {viene.entra > 0 && <Linea a="Falta por entrar" b={'+' + E(viene.entra)} />}
+              {viene.sale > 0 && <Linea a="Recibos que faltan" b={'−' + E(viene.sale)} />}
+              {viene.aDeudas > 0 && <Linea a="Pagos a deudas según el plan" b={'−' + E(viene.aDeudas)} />}
+              {viene.diario > 0 && <Linea a="Lo que queda del día a día" b={'−' + E(viene.diario)} />}
+              {viene.meta != null && <div className="border-t border-linea pt-1.5 text-[12.5px] leading-snug">La meta del plan es tener {eurR(viene.meta)}: {viene.finMes >= viene.meta ? <b className="text-sube">sobran {eurR(viene.finMes - viene.meta)}</b> : <b className="text-aviso">faltan {eurR(viene.meta - viene.finMes)}</b>}.</div>}
+            </div>
+          </>}
+          {verViene && pasos.length > 0 && (
             <div className="mt-3 border-t border-linea pt-1">
               {(todoViene ? pasos : pasos.slice(0, 4)).map((x) => (
                 <button key={(x.entra ? 'i' : 'f') + x.id} className="flex w-full items-center gap-2.5 border-linea py-2 text-left [&+&]:border-t" onClick={irPresu}>
@@ -272,7 +276,7 @@ export default function Inicio({ d, ui }: Props) {
               {pasos.length > 4 && <button className="enlace mt-1.5" onClick={() => setTodoViene(!todoViene)}>{todoViene ? 'Ver menos' : `Ver los ${pasos.length}`}</button>}
             </div>
           )}
-          {viene.hay && <p className="nota mt-2.5">Es una previsión: cuenta con que entra y sale todo lo previsto{viene.diario > 0 ? ' y con que gastáis lo que queda del presupuesto' : ''}.</p>}
+          {verViene && viene.hay && <p className="nota mt-2.5">Es una previsión: cuenta con que entra y sale todo lo previsto{viene.diario > 0 ? ' y con que gastáis lo que queda del presupuesto' : ''}.</p>}
         </div>
       )}
 

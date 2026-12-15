@@ -1,5 +1,5 @@
 import { Check, Download, PiggyBank } from 'lucide-react'
-import { BarraMes, Cabecera, TituloTarjeta } from '../components/filas'
+import { BarraMes, Cabecera, Plegable, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, HojaForm, IconoCat, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
@@ -103,8 +103,7 @@ export default function Resumen({ d, ui }: Props) {
         const linea = sd.puntos.map((x, i) => `${i ? 'L' : 'M'}${px(i).toFixed(1)} ${py(x.saldo).toFixed(1)}`).join(' ')
         const dif = sd.ultimo.saldo - sd.primero.saldo
         return (
-          <div className="tarjeta" data-saldodia>
-            <TituloTarjeta derecha={<span className={`pildora ${dif >= 0 ? 'bg-sube/10 text-sube' : 'bg-baja/10 text-baja'}`}>{dif >= 0 ? '+' : '−'}{eurR(Math.abs(dif))}</span>}>La conjunta, día a día</TituloTarjeta>
+          <Plegable id="r-saldo" titulo="La conjunta, día a día" resumen={<>{esEsteMes ? 'Ahora' : 'Acabó en'} {eurR(sd.ultimo.saldo)} · {dif >= 0 ? '+' : '−'}{eurR(Math.abs(dif))} en el mes</>}>
             <svg viewBox={`0 0 ${W2} ${H2}`} className="block h-auto w-full" role="img" aria-label="Saldo de la cuenta conjunta cada día del mes">
               {lo < 0 && <line x1={P} x2={W2 - P} y1={py(0)} y2={py(0)} stroke="#e0533d" strokeDasharray="3 3" strokeOpacity="0.6" />}
               <path d={`${linea} L${px(n - 1).toFixed(1)} ${H2 - P} L${px(0).toFixed(1)} ${H2 - P} Z`} fill="#0d5c73" fillOpacity="0.09" />
@@ -117,7 +116,7 @@ export default function Resumen({ d, ui }: Props) {
               <div><div className="text-[11.5px] font-semibold text-apagado">Lo más alto</div><b className="num block text-[15px]">{eurR(sd.max.saldo)}</b><div className="text-[11px] text-apagado">día {sd.max.dia}</div></div>
               <div><div className="text-[11.5px] font-semibold text-apagado">Lo más bajo</div><b className={`num block text-[15px] ${sd.min.saldo < 0 ? 'text-baja' : ''}`}>{eurR(sd.min.saldo).replace('-', '−')}</b><div className="text-[11px] text-apagado">día {sd.min.dia}</div></div>
             </div>
-          </div>
+          </Plegable>
         )
       })()}
       <div className="tarjeta">
@@ -145,8 +144,7 @@ export default function Resumen({ d, ui }: Props) {
         )}
       </div>
       {antes > 0 && ahora > 0 && (
-        <div className="tarjeta" data-compara>
-          <TituloTarjeta>Frente a {mesLargo(moverMes(k, -1)).split(' ')[0]}</TituloTarjeta>
+        <Plegable id="r-compara" titulo={`Frente a ${mesNombre(moverMes(k, -1))}`} resumen={<>En el día a día, <b className={ahora <= antes ? 'text-sube' : 'text-baja'}>{ahora <= antes ? eurR(antes - ahora) + ' menos' : eurR(ahora - antes) + ' más'}</b>{esEsteMes ? ' a estas alturas' : ''}.</>}>
           <p className="text-[15px] leading-snug text-tinta2">
             En el día a día lleváis <b className="num text-tinta">{eurR(ahora)}</b>{esEsteMes ? ' a día ' + Number(dia) : ''}. {mesLargo(moverMes(k, -1)).split(' ')[0].replace(/^./, (c) => c.toUpperCase())} {esEsteMes ? 'a estas alturas iba' : 'fueron'} <b className="num text-tinta">{eurR(antes)}</b>:{' '}
             <b className={ahora <= antes ? 'text-sube' : 'text-baja'}>{ahora <= antes ? eurR(antes - ahora) + ' menos' : eurR(ahora - antes) + ' más'}</b>.
@@ -160,11 +158,10 @@ export default function Resumen({ d, ui }: Props) {
               </button>
             ))}
           </div>
-        </div>
+        </Plegable>
       )}
       {cfg.personas.length > 1 && totalQuien > 0 && (
-        <div className="tarjeta" data-quien>
-          <TituloTarjeta>Quién lo ha apuntado</TituloTarjeta>
+        <Plegable id="r-quien" titulo="Quién lo ha apuntado" resumen={porQuien.map((x) => `${x.p} ${Math.round((x.v / totalQuien) * 100)}%`).join(' · ')}>
           <div className="flex h-3 overflow-hidden rounded-full bg-fondo">
             {porQuien.map((x, i) => <i key={x.p} style={{ width: `${(x.v / totalQuien) * 100}%`, background: i ? '#e07a1f' : '#0d5c73' }} />)}
           </div>
@@ -174,10 +171,9 @@ export default function Resumen({ d, ui }: Props) {
             ))}
           </div>
           <p className="nota mt-2">Sin contar los gastos fijos.</p>
-        </div>
+        </Plegable>
       )}
-      <div className="tarjeta">
-        <TituloTarjeta>Últimos 6 meses</TituloTarjeta>
+      <Plegable id="r-meses" titulo="Últimos 6 meses" resumen="Ingresos y gastos, mes a mes">
         {!max ? <Vacio>Cuando apuntéis movimientos veréis aquí la evolución.</Vacio> : (
           <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="Ingresos y gastos de los últimos seis meses">
             {[0, 1, 2, 3].map((i) => {
@@ -197,10 +193,9 @@ export default function Resumen({ d, ui }: Props) {
           </svg>
         )}
         <div className="mt-2 flex gap-3.5 text-xs text-tinta2"><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[3px] bg-sube" />Ingresos</span><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[3px] bg-baja" />Gastos</span></div>
-      </div>
+      </Plegable>
       {anual.meses > 1 && (
-        <div className="tarjeta" data-anual>
-          <TituloTarjeta>Lo que va de {anio}</TituloTarjeta>
+        <Plegable id="r-anual" titulo={`Lo que va de ${anio}`} resumen={<>Ha entrado {eurR(anual.ingresos)} y ha salido {eurR(anual.gastos)}</>}>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5"><div className="text-[11.5px] font-semibold text-apagado">Ha entrado</div><b className="num block text-[15px] text-sube">{eurR(anual.ingresos)}</b></div>
             <div className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5"><div className="text-[11.5px] font-semibold text-apagado">Ha salido</div><b className="num block text-[15px] text-baja">{eurR(anual.gastos)}</b></div>
@@ -216,17 +211,16 @@ export default function Resumen({ d, ui }: Props) {
             ))}
           </div>
           <p className="nota mt-2.5">Cuenta los {anual.meses} meses de {anio} que tenéis apuntados.</p>
-        </div>
+        </Plegable>
       )}
       {desde && (desde.deudaPagada > 0 || desde.apartado > 0) && (
-        <div className="tarjeta" data-desde>
-          <TituloTarjeta>Desde que empezasteis</TituloTarjeta>
+        <Plegable id="r-desde" titulo="Desde que empezasteis" resumen={<>Deuda quitada {eurR(desde.deudaPagada)} · ahorro {eurR(desde.apartado)}</>}>
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-[14px] bg-[#e6f5ef] px-3 py-3"><div className="text-xs font-semibold text-tinta2">Deuda quitada</div><b className="num mt-0.5 block text-[22px] font-extrabold tracking-tight text-sube">{eurR(desde.deudaPagada)}</b>{desde.deudaIni > 0 && <div className="text-xs text-tinta2">el {Math.round((desde.deudaPagada / desde.deudaIni) * 100)}% del total</div>}</div>
             <div className="rounded-[14px] bg-[#e6f5ef] px-3 py-3"><div className="text-xs font-semibold text-tinta2">Apartado para ahorro</div><b className="num mt-0.5 block text-[22px] font-extrabold tracking-tight text-sube">{eurR(desde.apartado)}</b><div className="text-xs text-tinta2">apuntado en Ahorro</div></div>
           </div>
           <p className="nota mt-2.5">Lleváis {desde.meses === 1 ? '1 mes' : `${desde.meses} meses`} apuntando, desde el {fechaCorta(desde.primero)} de {desde.primero.slice(0, 4)}.</p>
-        </div>
+        </Plegable>
       )}
       <div className="tarjeta" data-ahorro>
         <TituloTarjeta derecha={<button className="enlace" onClick={hojaObjetivos}>Cambiar objetivos</button>}>Ahorro</TituloTarjeta>

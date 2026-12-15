@@ -1,4 +1,6 @@
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useState } from 'react'
+import { ES_DEMO } from '../lib/demo'
 import type { Props } from '../ctx'
 import { esConj } from '../lib/calc'
 import { nombrePago } from '../lib/config'
@@ -62,3 +64,25 @@ export function TituloTarjeta(props: { children: React.ReactNode; derecha?: Reac
 }
 const TONOS = { bien: 'bg-sube/10 text-sube', ojo: 'bg-aviso/10 text-aviso', mal: 'bg-baja/10 text-baja' }
 export const Pildora = (p: { tono: keyof typeof TONOS; children: React.ReactNode }) => <span className={`pildora ${TONOS[p.tono]}`}>{p.children}</span>
+
+/** Tarjeta que se abre y se cierra tocando el título. Recuerda cómo la dejaste. */
+export function Plegable(props: { id: string; titulo: React.ReactNode; resumen?: React.ReactNode; derecha?: React.ReactNode; abierta?: boolean; children: React.ReactNode }) {
+  const [on, setOn] = useState(() => (localStorage.getItem('pl-' + props.id) ?? (props.abierta ? '1' : '0')) === '1')
+  const cambiar = () => { if (!ES_DEMO) localStorage.setItem('pl-' + props.id, on ? '0' : '1'); setOn(!on) }
+  return (
+    <div className="tarjeta" data-plegable={props.id}>
+      <div className={`flex items-center justify-between gap-2 ${on ? 'mb-3' : ''}`}>
+        <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={cambiar} aria-expanded={on}>
+          <span className="min-w-0 flex-1">
+            <h2 className="text-base font-bold tracking-tight">{props.titulo}</h2>
+            {!on && props.resumen && <span className="mt-0.5 block text-[13px] leading-snug text-tinta2">{props.resumen}</span>}
+          </span>
+          {!on && <ChevronDown size={20} className="flex-none text-apagado" />}
+        </button>
+        {on && props.derecha}
+        {on && <button className="grid h-8 w-8 flex-none place-items-center rounded-full bg-fondo text-apagado" onClick={cambiar} aria-label="Plegar"><ChevronDown size={18} className="rotate-180" /></button>}
+      </div>
+      {on && props.children}
+    </div>
+  )
+}
