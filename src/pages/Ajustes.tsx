@@ -205,7 +205,7 @@ export default function Ajustes({ d, ui }: Props) {
         <button className="btn-oscuro" onClick={guardarCopia}>Guardar copia</button>
         <button className="btn-gris" onClick={() => archivo.current?.click()}>Recuperar copia</button>
         <input ref={archivo} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { void cargarCopia(e.target.files?.[0]); e.target.value = '' }} />
-        <button className="btn-gris" onClick={() => ui.hoja(<HojaPegar d={d} ui={ui} />)}>Traer movimientos de la app antigua</button>
+        <button className="btn-gris" onClick={() => ui.hoja(<HojaPegar d={d} ui={ui} />)}>Traer movimientos (extracto del banco o app antigua)</button>
         <p className="nota">Recuperar una copia sustituye todo lo que haya en este móvil.</p>
       </div>
     </div>
@@ -291,9 +291,14 @@ function HojaCategoria({ d, ui, cat }: Props & { cat?: Categoria }) {
 function HojaPegar({ d, ui }: Props) {
   const [texto, setTexto] = useState('')
   const [error, setError] = useState('')
+  const [parecidos, setParecidos] = useState(true)
+  const archivo = useRef<HTMLInputElement>(null)
+  const leer = (t: string) => movimientosPegados(t, d.cfg, d.deudas, d.movs, parecidos)
+  let previa: ReturnType<typeof leer> | null = null
+  try { previa = texto.trim() ? leer(texto) : null } catch { previa = null }
   const traer = async () => {
     try {
-      const r = movimientosPegados(texto, d.cfg, d.deudas, d.movs)
+      const r = leer(texto)
       if (!r.nuevos.length) return setError(r.repetidos ? 'Esos movimientos ya estaban todos.' : 'No he encontrado movimientos en lo que has pegado.')
       const ahora = Date.now()
       await db.movs.bulkPut(r.nuevos.map((m) => ({ ...m, id: nuevoId(), mod: ahora })))
@@ -306,10 +311,17 @@ function HojaPegar({ d, ui }: Props) {
   return (
     <Hoja titulo="Traer movimientos" onCerrar={ui.cerrar}>
       <div className="flex flex-col gap-3">
-        <p className="nota">Abre la hoja de Google de la app antigua, pestaña <b>Movimientos</b>. Selecciona todo (con la primera fila de títulos), copia y pega aquí debajo. No se repite lo que ya esté.</p>
-        <textarea className="campo py-3 text-[13px]" rows={8} placeholder="Pega aquí" value={texto} onChange={(e) => { setTexto(e.target.value); setError('') }} />
+        <p className="nota">Adjunta el archivo de movimientos (por ejemplo, el de un extracto del banco ya preparado) o pega aquí la lista con su primera fila de títulos. No se repite lo que ya esté.</p>
+        <button className="btn-oscuro" onClick={() => archivo.current?.click()}>Adjuntar archivo de movimientos</button>
+        <input ref={archivo} type="file" accept=".csv,.txt,text/csv,text/plain" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setTexto(await f.text()); setError('') } }} data-archivo-movs />
+        <textarea className="campo py-3 text-[13px]" rows={6} placeholder="O pega aquí" value={texto} onChange={(e) => { setTexto(e.target.value); setError('') }} />
+        <label className="flex items-start gap-2.5 px-0.5 text-sm text-tinta2">
+          <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-sube" checked={parecidos} onChange={(e) => setParecidos(e.target.checked)} />
+          <span>No traer lo que ya parece apuntado (mismo importe en esos días, o un recibo fijo ya marcado como pagado ese mes)</span>
+        </label>
+        {previa && <div className="rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13.5px] leading-snug text-tinta2" data-previa>Se van a traer <b className="text-tinta">{previa.nuevos.length}</b> movimientos{previa.nuevos.length ? <> (del {fechaCorta(previa.nuevos.reduce((a, m) => (m.fecha < a ? m.fecha : a), '9999'))} al {fechaCorta(previa.nuevos.reduce((a, m) => (m.fecha > a ? m.fecha : a), ''))})</> : ''}.{previa.repetidos > 0 && <> <b className="text-tinta">{previa.repetidos}</b> ya estaban y se saltan.</>}{previa.malos > 0 && <> {previa.malos} filas no se entienden.</>}{previa.nuevos.some((m) => !m.noSaldo) ? ' Los que no llevan la nota «ya estaba» cambiarán el saldo.' : previa.nuevos.length ? ' No cambian el saldo: van marcados como «ya estaba».' : ''}</div>}
         <div className="min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
-        <button className="btn-oscuro" disabled={!texto.trim()} onClick={traer}>Traer movimientos</button>
+        <button className="btn-verde" disabled={!texto.trim()} onClick={traer}>Traer movimientos</button>
       </div>
     </Hoja>
   )

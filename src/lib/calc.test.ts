@@ -217,6 +217,16 @@ describe('utilidades', () => {
     expect(otra.nuevos).toHaveLength(0)
     expect(otra.repetidos).toBe(3)
   })
+  it('al volcar un extracto no repite lo que ya parece apuntado', () => {
+    const ya = [mov({ fecha: '2030-03-09', importe: 88.40, categoria: 'Gastos de casa', concepto: 'Luz' }), mov({ fecha: '2030-03-02', importe: 601, categoria: 'Alquiler', concepto: 'Alquiler', fijo: 'alq' })]
+    const texto = 'Fecha;Tipo;Importe;Categoría;Concepto;Quién;Cuenta;Nota\n10/03/2030;Gasto;88,40;Gastos de casa;Eléctrica;;;Ya estaba\n05/03/2030;Gasto;600;Alquiler;Alquiler;;;Ya estaba\n11/03/2030;Gasto;88,40;Compra;Otro súper;;;Ya estaba\n20/03/2030;Gasto;30;Compra;Súper;;;Ya estaba'
+    const r = movimientosPegados(texto, cfg(), [], ya, true)
+    // el de 88.40 de un día después y el alquiler (ya pagado ese mes) no se traen; el segundo 88.40 sí
+    expect(r.repetidos).toBe(2)
+    expect(r.nuevos.map((m) => m.concepto)).toEqual(['Otro súper', 'Súper'])
+    expect(r.nuevos.every((m) => m.noSaldo)).toBe(true)
+    expect(movimientosPegados(texto, cfg(), [], ya).nuevos).toHaveLength(4)
+  })
 })
 
 describe('plan mes a mes', () => {

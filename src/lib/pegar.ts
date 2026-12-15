@@ -39,7 +39,13 @@ const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLo
  * Convierte la lista de movimientos de la app antigua (Fecha, Tipo, Importe, …, Categoría, Concepto, Quién, Cuenta, Nota)
  * en movimientos de esta app. No repite los que ya están.
  */
-export function movimientosPegados(texto: string, cfg: Config, deudas: Deuda[], yaHay: Mov[]): { nuevos: Omit<Mov, 'id' | 'mod'>[]; repetidos: number; malos: number } {
+const dias = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5
+
+/**
+ * Con `parecidos`, tampoco trae lo que ya parece apuntado a mano: mismo importe y tipo con tres días o menos de diferencia,
+ * o un recibo fijo que ese mes ya figura como pagado. Sirve para volcar un extracto del banco sin duplicar.
+ */
+export function movimientosPegados(texto: string, cfg: Config, deudas: Deuda[], yaHay: Mov[], parecidos = false): { nuevos: Omit<Mov, 'id' | 'mod'>[]; repetidos: number; malos: number } {
   const filas = leerTabla(texto)
   const cab = filas[0]?.map((c) => c.toLowerCase()) ?? []
   const col = (...ns: string[]) => cab.findIndex((c) => ns.some((n) => c.startsWith(n)))
@@ -48,6 +54,7 @@ export function movimientosPegados(texto: string, cfg: Config, deudas: Deuda[], 
   const clave = (m: Pick<Mov, 'fecha' | 'tipo' | 'importe' | 'categoria' | 'concepto'>) => [m.fecha, m.tipo, m.importe.toFixed(2), m.categoria, m.concepto].join('|').toLowerCase()
   const vistos = new Map<string, number>()
   for (const m of yaHay) vistos.set(clave(m), (vistos.get(clave(m)) ?? 0) + 1)
+  const libres = yaHay.map((m) => ({ m, usado: false }))
   const nuevos: Omit<Mov, 'id' | 'mod'>[] = []
   let repetidos = 0, malos = 0
   filas.slice(1).forEach((f, n) => {
@@ -61,13 +68,21 @@ export function movimientosPegados(texto: string, cfg: Config, deudas: Deuda[], 
     const m: Omit<Mov, 'id' | 'mod'> = { fecha, tipo, importe, categoria, concepto, quien: iQ >= 0 ? f[iQ] ?? '' : '', pago: 'conjunta', creado: new Date(Date.now() + n).toISOString() }
     const k = clave(m)
     if ((vistos.get(k) ?? 0) > 0) { vistos.set(k, vistos.get(k)! - 1); return void repetidos++ }
+    if (parecidos) {
+      const igualito = libres.find((x) => !x.usado && x.m.tipo === tipo && Math.abs(x.m.importe - importe) < 0.005 && dias(x.m.fecha, fecha) <= 3)
+      if (igualito) { igualito.usado = true; return void repetidos++ }
+    }
     const p = iP >= 0 ? f[iP] ?? '' : ''
     if (igual(p, 'efectivo')) m.pago = 'efectivo'
     else if (p && !igual(p, 'conjunta') && !igual(p, 'cuenta')) m.pago = cfg.cuentas.find((c) => igual(c.nombre, p))?.id ?? p
     if (iNota >= 0 && /ya estaba/i.test(f[iNota] ?? '')) m.noSaldo = true
     if (tipo === 'gasto') {
-      const fijo = cfg.fijos.find((x) => x.cat === categoria && igual(x.n, concepto))
-      if (fijo) m.fijo = fijo.id
+      // «Gastos varios · luz» también cuenta como pago del fijo «Gastos varios»
+      const fijo = cfg.fijos.find((x) => x.cat === categoria && (igual(x.n, concepto) || concepto.toLowerCase().startsWith(x.n.toLowerCase() + ' · ')))
+      if (fijo) {
+        if (parecidos && !fijo.multi && [...yaHay, ...nuevos].some((y) => y.fijo === fijo.id && y.fecha.slice(0, 7) === fecha.slice(0, 7))) return void repetidos++
+        m.fijo = fijo.id
+      }
       const d = deudas.find((x) => igual('Pago a ' + x.nombre, concepto))
       if (d) m.deuda = d.id
     } else {
