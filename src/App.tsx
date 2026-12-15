@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ChartPie, CreditCard, Flag, House, List, Plus, Undo2 } from 'lucide-react'
+import { flushSync } from 'react-dom'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import HojaMov from './components/HojaMov'
 import { FormNube } from './components/Nube'
@@ -40,6 +41,10 @@ export default function App() {
   const [hoja, setHoja] = useState<ReactNode | null>(null)
   const [q, setQ] = useState('')
   const [cerrada, setCerrada] = useState(hayPin)
+  // Pasar de pestaña deslizando: la de al lado se pinta mientras se arrastra
+  const pista = useRef<HTMLDivElement>(null)
+  const gesto = useRef<{ x: number; y: number; t: number; modo: 'h' | null; dx: number } | null>(null)
+  const [vecina, setVecina] = useState<{ v: Vista; lado: 1 | -1; top: number } | null>(null)
 
   // Con PIN: se vuelve a bloquear si la app pasa más de dos minutos en segundo plano
   useEffect(() => {
@@ -121,24 +126,75 @@ export default function App() {
     setMesVista,
     buscar: setQ,
   }
-  const p = { d, ui }
+  const pagina = (v: Vista, u: Ui) => {
+    const p = { d, ui: u }
+    return v === 'inicio' ? <Inicio {...p} /> : v === 'movimientos' ? <Movimientos {...p} q={q} setQ={setQ} /> : v === 'presupuesto' ? <Presupuesto {...p} /> : v === 'resumen' ? <Resumen {...p} /> : v === 'plan' ? <Plan {...p} />
+      : v === 'deudas' ? <Deudas {...p} /> : v === 'ahorro' ? <Ahorro {...p} /> : <Ajustes {...p} />
+  }
+  const idx = BARRA.findIndex((b) => b.id === vista)
+  const alTocar = (e: React.TouchEvent) => {
+    gesto.current = null
+    if (idx < 0 || hoja || e.touches.length !== 1) return
+    const t = e.touches[0]
+    // No en los bordes (ahí manda el gesto de «atrás» del móvil) ni sobre cosas que ya se mueven de lado
+    if (t.clientX < 20 || t.clientX > window.innerWidth - 20 || (e.target as HTMLElement).closest('.overflow-x-auto, input, textarea, select')) return
+    gesto.current = { x: t.clientX, y: t.clientY, t: Date.now(), modo: null, dx: 0 }
+  }
+  const alMover = (e: React.TouchEvent) => {
+    const g = gesto.current, el = pista.current
+    if (!g || !el) return
+    let dx = e.touches[0].clientX - g.x
+    const dy = e.touches[0].clientY - g.y
+    if (!g.modo) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
+      if (Math.abs(dx) < Math.abs(dy) * 1.3) { gesto.current = null; return }
+      g.modo = 'h'
+    }
+    const lado = dx < 0 ? 1 : -1
+    const dest = BARRA[idx + lado]
+    if (!dest) { dx *= 0.25; if (vecina) setVecina(null) }
+    else if (!vecina || vecina.lado !== lado) setVecina({ v: dest.id, lado, top: window.scrollY })
+    g.dx = dx
+    el.style.transition = 'none'
+    el.style.transform = `translateX(${dx}px)`
+  }
+  const alSoltar = () => {
+    const g = gesto.current, el = pista.current
+    gesto.current = null
+    if (!g || g.modo !== 'h' || !el) return
+    const lado = g.dx < 0 ? 1 : -1
+    const dest = BARRA[idx + lado]
+    const rapido = Math.abs(g.dx) > 40 && Math.abs(g.dx) / Math.max(1, Date.now() - g.t) > 0.5
+    const pasa = !!dest && (Math.abs(g.dx) > window.innerWidth * 0.3 || rapido)
+    el.style.transition = 'transform .22s ease-out'
+    el.style.transform = pasa ? `translateX(${-lado * window.innerWidth}px)` : 'translateX(0)'
+    setTimeout(() => {
+      flushSync(() => {
+        if (pasa) { setVista(dest.id); if (dest.id !== 'inicio') setMesVista(mesDe(hoy)) }
+        setVecina(null)
+      })
+      el.style.transition = 'none'
+      el.style.transform = ''
+      if (pasa) window.scrollTo(0, 0)
+    }, 230)
+  }
   return (
     <div className="min-h-dvh bg-fondo">
-      <main className="pb-[calc(env(safe-area-inset-bottom)+104px)] pt-[calc(env(safe-area-inset-top)+30px)]">
+      <main className="overflow-x-clip pb-[calc(env(safe-area-inset-bottom)+104px)] pt-[calc(env(safe-area-inset-top)+30px)]">
         <div className="mx-auto max-w-[560px] px-[18px]">
           {ES_DEMO && (
             <p className="mb-3 rounded-2xl bg-amber-100 px-3 py-2 text-center text-[12.5px] font-semibold text-amber-900" data-demo>
               Ejemplo con datos inventados. Toca lo que quieras: al volver a abrirlo empieza de nuevo.
             </p>
           )}
-          {vista === 'inicio' && <Inicio {...p} />}
-          {vista === 'movimientos' && <Movimientos {...p} q={q} setQ={setQ} />}
-          {vista === 'presupuesto' && <Presupuesto {...p} />}
-          {vista === 'resumen' && <Resumen {...p} />}
-          {vista === 'plan' && <Plan {...p} />}
-          {vista === 'deudas' && <Deudas {...p} />}
-          {vista === 'ahorro' && <Ahorro {...p} />}
-          {vista === 'ajustes' && <Ajustes {...p} />}
+          <div ref={pista} className="relative" style={{ touchAction: 'pan-y' }} onTouchStart={alTocar} onTouchMove={alMover} onTouchEnd={alSoltar} onTouchCancel={alSoltar}>
+            {pagina(vista, ui)}
+            {vecina && (
+              <div className="absolute w-full" style={{ top: vecina.top, left: vecina.lado * window.innerWidth }} inert aria-hidden data-vecina={vecina.v}>
+                {pagina(vecina.v, { ...ui, mesVista: vecina.v === 'inicio' ? mesVista : mesDe(hoy) })}
+              </div>
+            )}
+          </div>
         </div>
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-linea bg-white/95 px-2.5 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur" aria-label="Secciones">
