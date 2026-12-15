@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, Delete } from 'lucide-react'
+import { ChevronDown, ChevronLeft, Copy, Delete } from 'lucide-react'
 import { useState } from 'react'
 import { type Props } from '../ctx'
 import { borrarMov, guardarMov } from '../db'
@@ -8,6 +8,12 @@ import { eur, fechaCorta, moverDia, r2 } from '../lib/fmt'
 import type { Mov, Tipo } from '../types'
 import { avisar, Hoja, IconoCat, Segmentos } from './ui'
 import { ES_DEMO } from '../lib/demo'
+import { deSiempre } from '../lib/vista'
+
+const aTeclado = (n: number) => {
+  const [a, b] = String(n).split('.')
+  return b ? `${a},${b.padEnd(2, '0').slice(0, 2)}` : a
+}
 
 export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | null; previo?: { tipo?: Tipo; cat?: string; pago?: string; quien?: string } }) {
   const { cfg } = d
@@ -15,11 +21,7 @@ export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | nu
   const [tipo, setTipo] = useState<Tipo>(mov?.tipo ?? previo?.tipo ?? 'gasto')
   const [cat, setCat] = useState<string | null>(mov?.categoria ?? previo?.cat ?? null)
   const [paso, setPaso] = useState<1 | 2>(mov || previo?.cat ? 2 : 1)
-  const [imp, setImp] = useState(() => {
-    if (!mov) return ''
-    const [a, b] = String(mov.importe).split('.')
-    return b ? `${a},${b.padEnd(2, '0').slice(0, 2)}` : a
-  })
+  const [imp, setImp] = useState(() => (mov ? aTeclado(mov.importe) : ''))
   const [concepto, setConcepto] = useState(mov?.concepto ?? '')
   const [fecha, setFecha] = useState(mov?.fecha ?? hoy)
   const [quien, setQuien] = useState(mov?.quien || previo?.quien || localStorage.getItem('quien') || cfg.personas[0] || '')
@@ -34,6 +36,15 @@ export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | nu
   const aMano = tipo === 'gasto' ? cats.filter((c) => !c.fx) : cats
   const fijas = tipo === 'gasto' ? cats.filter((c) => c.fx) : []
   // Conceptos que ya habéis escrito en esta categoría, el más reciente primero
+  const siempre = !mov && !previo?.cat && tipo === 'gasto' ? deSiempre(d.movs, hoy).filter((x) => cfg.categorias.some((c) => c.n === x.cat && c.tipo === 'gasto')) : []
+  const repetir = async () => {
+    if (!mov) return
+    await guardarMov({ fecha: hoy, tipo: mov.tipo, importe: mov.importe, categoria: mov.categoria, concepto: mov.concepto, quien, pago: mov.pago, deuda: mov.deuda }, cfg)
+    if (!ES_DEMO) localStorage.setItem('quien', quien)
+    avisar(`Repetido hoy: ${eur(mov.importe)}`)
+    ui.setMesVista(hoy.slice(0, 7))
+    ui.cerrar()
+  }
   const usados = cat ? [...new Set([...d.movs].filter((m) => m.categoria === cat && m.tipo === tipo && m.concepto && !m.fijo && !m.prev).sort((a, b) => b.creado.localeCompare(a.creado)).map((m) => m.concepto))].slice(0, 6) : []
 
   const pagos = [
@@ -77,6 +88,19 @@ export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | nu
       {paso === 1 ? (
         <div>
           <div className="flex"><Segmentos etiqueta="Tipo" valor={tipo} onCambio={setTipo} opciones={[{ valor: 'gasto', texto: 'Gasto' }, { valor: 'ingreso', texto: 'Ingreso' }]} /></div>
+          {siempre.length > 0 && (
+            <div className="mt-3.5" data-siempre>
+              <div className="text-xs font-semibold text-apagado">Lo de siempre</div>
+              <div className="-mx-1 mt-1.5 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
+                {siempre.map((x) => (
+                  <button key={x.cat + x.concepto} className="flex flex-none items-center gap-2 whitespace-nowrap rounded-2xl bg-white py-1.5 pl-1.5 pr-3 text-[13.5px] font-semibold active:scale-[0.97]" onClick={() => { setCat(x.cat); setConcepto(x.concepto); if (x.importe) setImp(aTeclado(x.importe)); setPaso(2) }}>
+                    <IconoCat cfg={cfg} cat={x.cat} t={30} />
+                    <span>{x.concepto}{x.importe ? <span className="num font-medium text-apagado"> · {eur(x.importe).replace(',00', '')}</span> : ''}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="mt-3.5 grid grid-cols-4 gap-2.5">
             {[...aMano, ...(verFijos || !aMano.length ? fijas : [])].map((c) => (
               <button key={c.n} className="flex min-h-[94px] flex-col items-center gap-1.5 rounded-2xl bg-white px-1 pb-2.5 pt-3 text-center text-[11.5px] font-semibold leading-tight text-tinta2 active:scale-[0.97]" onClick={() => { setCat(c.n); setPaso(2) }}>
@@ -141,6 +165,9 @@ export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | nu
           <div className="mt-2 min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
           <div className="mt-2 flex flex-col gap-2">
             <button className="btn-verde" onClick={guardar}>{tipo === 'gasto' ? 'Guardar gasto' : 'Guardar ingreso'}</button>
+            {mov && !mov.fijo && !mov.prev && mov.fecha !== hoy && (
+              <button className="btn-claro" onClick={repetir} data-repetir><Copy size={18} />Repetirlo hoy</button>
+            )}
             {mov && (
               <button className="btn-peligro" onClick={async () => { if (!confirmar) return setConfirmar(true); await borrarMov(mov.id); avisar('Movimiento eliminado'); ui.cerrar() }}>
                 {confirmar ? 'Toca otra vez para eliminarlo' : 'Eliminar movimiento'}

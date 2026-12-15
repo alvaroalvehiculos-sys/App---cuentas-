@@ -32,6 +32,12 @@ export default function Movimientos({ d, ui, q, setQ }: Props & { q: string; set
         <Search size={20} />
         <input type="search" className="min-w-0 flex-1 bg-transparent py-3 text-tinta outline-none" placeholder="Buscar por concepto o categoría" value={q} onChange={(e) => setQ(e.target.value)} />
       </label>
+      {(t || filtro !== 'todos') && lista.length > 0 && (
+        <div className="-mb-1.5 flex justify-between px-1 text-[13px] font-semibold text-tinta2" data-filtrado>
+          <span>{lista.length === 1 ? '1 movimiento' : `${lista.length} movimientos`}{t ? ` con «${q.trim()}»` : ''}</span>
+          <span className="num">{(() => { const n = lista.reduce((a, m) => a + signo(m), 0); return (n > 0 ? '+' : '') + eur(n).replace('-', '−') })()}</span>
+        </div>
+      )}
       {!lista.length ? (
         <div className="rounded-[22px] bg-white px-4 py-1"><Vacio>{vm.length ? 'No hay movimientos con ese filtro.' : `No hay movimientos en ${mesLargo(ui.mesVista)}.`}</Vacio></div>
       ) : (

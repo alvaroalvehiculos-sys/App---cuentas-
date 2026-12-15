@@ -30,6 +30,7 @@ export default function Resumen({ d, ui }: Props) {
   if (items.length > 6) items = [...items.slice(0, 5), ['Resto', items.slice(5).reduce((a, x) => a + x[1], 0)]]
   const color = (n: string) => (n === 'Resto' ? '#c4d0d4' : catDe(cfg, n).c)
   const R = 54, C = 2 * Math.PI * R
+  const verCat = (n: string) => { if (n === 'Resto') return; ui.buscar(n); ui.ir('movimientos') }
   let off = 0
 
   // Gastos de cada uno, y cómo va el mes frente al anterior a estas mismas alturas
@@ -92,7 +93,7 @@ export default function Resumen({ d, ui }: Props) {
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               {items.map(([n, v]) => (
-                <div key={n} className="flex items-center gap-2 text-[13px]"><i className="h-2.5 w-2.5 flex-none rounded-[3px]" style={{ background: color(n) }} /><span className="min-w-0 flex-1 truncate text-tinta2">{n}</span><b className="num">{Math.round((v / total) * 100)}%</b></div>
+                <button key={n} className="flex items-center gap-2 text-left text-[13px]" onClick={() => verCat(n)}><i className="h-2.5 w-2.5 flex-none rounded-[3px]" style={{ background: color(n) }} /><span className="min-w-0 flex-1 truncate text-tinta2">{n}</span><b className="num">{Math.round((v / total) * 100)}%</b></button>
               ))}
             </div>
           </div>
@@ -107,11 +108,11 @@ export default function Resumen({ d, ui }: Props) {
           </p>
           <div className="mt-2.5 border-t border-linea pt-1" data-cats>
             {cats.map((x) => (
-              <div key={x.cat} className="flex items-center gap-2.5 border-linea py-2 [&+&]:border-t">
+              <button key={x.cat} className="flex w-full items-center gap-2.5 border-linea py-2 text-left [&+&]:border-t" onClick={() => verCat(x.cat)}>
                 <IconoCat cfg={cfg} cat={x.cat} t={32} />
                 <span className="min-w-0 flex-1"><span className="block truncate text-[14.5px] font-semibold">{x.cat}</span><span className="num block text-xs text-apagado">{eurR(x.ahora)} · antes {eurR(x.antes)}</span></span>
                 <b className={`num whitespace-nowrap text-[13.5px] ${Math.abs(x.dif) < 0.5 ? 'text-apagado' : x.dif > 0 ? 'text-baja' : 'text-sube'}`}>{Math.abs(x.dif) < 0.5 ? 'igual' : (x.dif > 0 ? '▲ ' : '▼ ') + eurR(Math.abs(x.dif))}</b>
-              </div>
+              </button>
             ))}
           </div>
         </div>

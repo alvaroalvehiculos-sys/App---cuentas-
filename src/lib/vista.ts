@@ -68,11 +68,16 @@ export const mesesEntre = (a: string, b: string) => {
  * ¿Cuándo se acaban las deudas del plan si cada mes se paga lo que dice el mes a mes y, además, `extra`?
  * Lo que sobra de una deuda ya saldada pasa a la siguiente por orden. No cuenta intereses.
  */
-export function simularPlan(cfg: Config, deudas: Deuda[], movs: Mov[], hoy: string, extra = 0): string | null {
+export const simularPlan = (cfg: Config, deudas: Deuda[], movs: Mov[], hoy: string, extra = 0): string | null => simular(cfg, deudas, movs, hoy, extra).fin
+/** Mes en que el plan deja saldada cada deuda (las que no bajan solas) */
+export const finPorDeuda = (cfg: Config, deudas: Deuda[], movs: Mov[], hoy: string) => simular(cfg, deudas, movs, hoy, 0).porDeuda
+
+function simular(cfg: Config, deudas: Deuda[], movs: Mov[], hoy: string, extra: number): { fin: string | null; porDeuda: Map<string, string> } {
+  const porDeuda = new Map<string, string>()
   const mes = mesDe(hoy)
   const ds = estadoDeudas(deudas, movs, hoy)
   const orden = ds.lista.filter((d) => !d.auto && d.queda > 0.005)
-  if (!orden.length) return null
+  if (!orden.length) return { fin: null, porDeuda }
   const resto = new Map(orden.map((d) => [d.id, d.queda]))
   const pd = planDeudas(cfg, deudas, movs, hoy)
   const cal = new Map((cfg.calendario ?? []).map((c) => [c.m, c.pagos]))
@@ -97,10 +102,11 @@ export function simularPlan(cfg: Config, deudas: Deuda[], movs: Mov[], hoy: stri
       resto.set(d.id, r - paga)
       bolsa -= paga
     }
-    if (total() <= 0.005) return k
-    if (k >= ultimo && seguir + extra <= 0) return null
+    for (const d of orden) if (!porDeuda.has(d.id) && resto.get(d.id)! <= 0.005) porDeuda.set(d.id, k)
+    if (total() <= 0.005) return { fin: k, porDeuda }
+    if (k >= ultimo && seguir + extra <= 0) return { fin: null, porDeuda }
   }
-  return null
+  return { fin: null, porDeuda }
 }
 
 // ---------- Resumen: categorías frente al mes anterior, el año y desde el principio ----------
@@ -140,4 +146,26 @@ export function desdeElPrincipio(cfg: Config, deudas: Deuda[], movs: Mov[], hoy:
   const apartado = r2(movs.reduce((a, m) => a + (m.tipo === 'gasto' && !m.noSaldo && cat.has(m.categoria) ? m.importe : 0), 0))
   const primero = movs.reduce((a, m) => (m.fecha < a ? m.fecha : a), hoy)
   return { primero, meses: mesesEntre(mesDe(primero), mesDe(hoy)) + 1, deudaPagada: r2(ds.pagado), deudaIni: ds.ini, apartado }
+}
+
+// ---------- Apuntar rápido: lo que más se repite ----------
+/** Gastos que se repiten (misma categoría y concepto) en los últimos cuatro meses. El importe solo se propone si siempre es el mismo. */
+export function deSiempre(movs: Mov[], hoy: string, max = 6) {
+  const desde = moverMes(mesDe(hoy), -4) + hoy.slice(7)
+  const g = new Map<string, { cat: string; concepto: string; n: number; ultimo: string; importes: number[] }>()
+  for (const m of [...movs].sort((a, b) => a.creado.localeCompare(b.creado))) {
+    if (m.tipo !== 'gasto' || m.fijo || m.prev || m.deuda || !m.concepto.trim() || m.fecha < desde) continue
+    const k = m.categoria + '|' + m.concepto.trim().toLowerCase()
+    const x = g.get(k) ?? { cat: m.categoria, concepto: m.concepto.trim(), n: 0, ultimo: '', importes: [] }
+    x.n++
+    x.ultimo = m.creado
+    x.concepto = m.concepto.trim()
+    x.importes.push(m.importe)
+    g.set(k, x)
+  }
+  return [...g.values()]
+    .filter((x) => x.n >= 2)
+    .sort((a, b) => b.n - a.n || b.ultimo.localeCompare(a.ultimo))
+    .slice(0, max)
+    .map((x) => ({ cat: x.cat, concepto: x.concepto, n: x.n, importe: x.importes.every((i) => i === x.importes[0]) ? x.importes[0] : null }))
 }

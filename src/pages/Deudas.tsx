@@ -5,11 +5,13 @@ import { avisar, Barra, Hoja, HojaForm, Vacio } from '../components/ui'
 import { quienUltimo, type Props } from '../ctx'
 import { borrarDeuda, guardarDeuda, guardarMov } from '../db'
 import { estadoDeudas, ordenDesc, type EstadoDeuda } from '../lib/calc'
-import { aTexto, eur, eurR, fechaCorta, parseImporte } from '../lib/fmt'
+import { aTexto, eur, eurR, fechaCorta, mesNombre, parseImporte } from '../lib/fmt'
+import { finPorDeuda } from '../lib/vista'
 import type { Deuda } from '../types'
 
 export default function Deudas({ d, ui }: Props) {
   const ds = estadoDeudas(d.deudas, d.movs, ui.hoy)
+  const fines = d.cfg.calendario?.length ? finPorDeuda(d.cfg, d.deudas, d.movs, ui.hoy) : new Map<string, string>()
   const deCuotas = new Set(d.deudas.flatMap((x) => x.cuotas ?? []))
   const pagos = d.movs.filter((m) => m.tipo === 'gasto' && (m.deuda || (m.fijo && deCuotas.has(m.fijo)))).sort(ordenDesc).slice(0, 8)
   const deudaPara = d.cfg.categorias.find((c) => c.rol === 'deudas')?.n ?? 'Deudas'
@@ -56,7 +58,7 @@ export default function Deudas({ d, ui }: Props) {
             </div>
             <Barra p={x.inicial ? x.pagado / x.inicial : 0} color="#0f9f77" />
             <div className="flex items-center justify-between gap-2 text-xs text-apagado">
-              <span>Pagado {eur(x.pagado)} de {eur(x.inicial)}</span>
+              <span>Pagado {eur(x.pagado)} de {eur(x.inicial)}{fines.has(x.id) && <span data-fin><br />Según el plan, saldada en <b className="text-tinta2">{mesNombre(fines.get(x.id)!)} de {fines.get(x.id)!.slice(0, 4)}</b></span>}</span>
               {hecha || x.auto ? (x.saldaEl && !hecha ? <Etiqueta>Se salda sola el {fechaCorta(x.saldaEl)}</Etiqueta> : null) : <span className="rounded-[9px] bg-tinta px-3 py-1.5 text-xs font-bold text-white">He pagado</span>}
             </div>
           </div>

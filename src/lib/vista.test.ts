@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Config, Deuda, Mov } from '../types'
 import { configInicial } from './config'
-import { comparaCategorias, desdeElPrincipio, loQueViene, mesesEntre, resumenAnual, ritmoDeudas, simularPlan } from './vista'
+import { deSiempre, finPorDeuda, comparaCategorias, desdeElPrincipio, loQueViene, mesesEntre, resumenAnual, ritmoDeudas, simularPlan } from './vista'
 
 let n = 0
 const mov = (p: Partial<Mov>): Mov => ({ id: 'v' + ++n, fecha: '2030-03-10', tipo: 'gasto', importe: 10, categoria: 'Compra', concepto: '', quien: 'Uno', pago: 'conjunta', creado: '2030-03-10T10:00:00', mod: 1, ...p })
@@ -59,6 +59,7 @@ describe('plan vivo', () => {
     expect(simularPlan(cfg(), deudas, [], '2030-03-10')).toBeNull()
     expect(simularPlan(cfg(), deudas, [], '2030-03-10', 400)).toBe('2030-06')
     expect(mesesEntre('2030-08', '2030-10')).toBe(2)
+    expect([...finPorDeuda(c, deudas, [], '2030-03-10')]).toEqual([['a', '2030-07'], ['b', '2030-10']])
   })
 })
 
@@ -83,5 +84,16 @@ describe('resumen', () => {
     expect(s.meses).toBe(2)
     expect(s.apartado).toBe(100)
     expect(s.deudaPagada).toBe(250)
+  })
+})
+
+describe('apuntar rápido', () => {
+  it('propone lo que se repite, con importe solo si no cambia', () => {
+    const movs = [
+      mov({ concepto: 'Súper', importe: 40, creado: '1' }), mov({ concepto: 'súper', importe: 55, creado: '2' }), mov({ concepto: 'Súper', importe: 61, creado: '3' }),
+      mov({ concepto: 'Gimnasio', categoria: 'Ocio', importe: 30, creado: '4' }), mov({ concepto: 'Gimnasio', categoria: 'Ocio', importe: 30, creado: '5' }),
+      mov({ concepto: 'Regalo', importe: 20, creado: '6' }), mov({ concepto: 'Viejo', fecha: '2029-06-01', creado: '7' }), mov({ concepto: 'Viejo', fecha: '2029-06-02', creado: '8' }),
+    ]
+    expect(deSiempre(movs, '2030-03-10')).toEqual([{ cat: 'Compra', concepto: 'Súper', n: 3, importe: null }, { cat: 'Ocio', concepto: 'Gimnasio', n: 2, importe: 30 }])
   })
 })
