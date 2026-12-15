@@ -440,8 +440,35 @@ function HojaGrupo({ d, ui, cat, mes }: Props & { cat: string | null; mes: strin
   const ids = new Set(fijos?.filas.flatMap((r) => (r.m ? [r.m.id] : [])))
   const lista = delMes(d.movs, mes).filter((m) => m.tipo === 'gasto' && (cat ? m.categoria === cat : !!m.fijo || ids.has(m.id))).sort(ordenDesc)
   const total = lista.reduce((a, m) => a + m.importe, 0)
+  // El lápiz sube o baja el presupuesto de este grupo
+  const cambiarPresu = () => {
+    if (!cat) return
+    ui.hoja(
+      <HojaForm
+        titulo={'Presupuesto de ' + cat}
+        intro={<>¿Cuánto queréis gastar como máximo al mes? Este mes lleváis <b className="text-tinta">{eur(total)}</b>. Pon 0 si no queréis límite.</>}
+        campos={[{ k: 'b', etiqueta: 'Presupuesto (€)', tipo: 'importe' }, { k: 'solo', etiqueta: `Solo para ${mesNombre(mes)} (los demás meses siguen como estaban)`, tipo: 'check' }]}
+        inicial={{ b: aTexto(x?.b), solo: x?.c.bm?.[mes] != null }}
+        onGuardar={async (v) => {
+          const b = parseImporte(v.b)
+          if (!(b >= 0)) return 'Escribe una cantidad en euros.'
+          await cambiarConfig((k2) => ({
+            categorias: k2.categorias.map((y) => {
+              if (y.n !== cat || y.tipo !== 'gasto') return y
+              const bm = { ...(y.bm ?? {}) }
+              delete bm[mes]
+              if (v.solo) bm[mes] = b
+              return { ...y, b: v.solo ? y.b : b, bm: Object.keys(bm).length ? bm : undefined }
+            }),
+          }))
+          avisar(`Presupuesto de ${cat.toLowerCase()}: ${eur(b)}`)
+        }}
+        onCerrar={ui.cerrar}
+      />,
+    )
+  }
   return (
-    <Hoja titulo={cat ?? 'Gastos fijos'} onCerrar={ui.cerrar} alta>
+    <Hoja titulo={cat ?? 'Gastos fijos'} onCerrar={ui.cerrar} alta accion={cat ? <button className="grid h-[38px] w-[38px] place-items-center rounded-xl bg-white" onClick={cambiarPresu} aria-label="Cambiar el presupuesto" data-editar><Pencil size={18} /></button> : undefined}>
       <div className="flex flex-col gap-3" data-hoja-grupo>
         <div className="rounded-[18px] bg-white px-4 py-3">
           <div className="text-xs font-semibold text-apagado">Gastado en {mesNombre(mes)}</div>
