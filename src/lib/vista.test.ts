@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Config, Deuda, Mov } from '../types'
 import { configInicial } from './config'
-import { cierreMes, cuandoToca, mediaCategoria, saldoDiario, deSiempre, finPorDeuda, comparaCategorias, desdeElPrincipio, loQueViene, mesesEntre, resumenAnual, ritmoDeudas, simularPlan } from './vista'
+import { ritmoAhorro, cierreMes, cuandoToca, mediaCategoria, saldoDiario, deSiempre, finPorDeuda, comparaCategorias, desdeElPrincipio, loQueViene, mesesEntre, resumenAnual, ritmoDeudas, simularPlan } from './vista'
 
 let n = 0
 const mov = (p: Partial<Mov>): Mov => ({ id: 'v' + ++n, fecha: '2030-03-10', tipo: 'gasto', importe: 10, categoria: 'Compra', concepto: '', quien: 'Uno', pago: 'conjunta', creado: '2030-03-10T10:00:00', mod: 1, ...p })
@@ -125,5 +125,19 @@ describe('como un banco', () => {
     expect(s.puntos.map((x) => x.saldo)).toEqual([1000, 1000, 900, 900, 1300, 1300])
     expect(s.min.saldo).toBe(900)
     expect(s.ultimo.saldo).toBe(1300)
+  })
+})
+
+describe('ahorro', () => {
+  it('saca el ritmo y cuándo se llega al siguiente objetivo', () => {
+    const c = cfg({ cuentas: [{ id: 'aho', nombre: 'Ahorro', tipo: 'ahorro', color: '#000' }], saldos: { aho: { saldo: 400, fecha: '2030-01-01' } }, objetivosAhorro: [1000, 5000] })
+    const movs = [mov({ fecha: '2030-01-05', importe: 100, categoria: 'Ahorro' }), mov({ fecha: '2030-02-05', importe: 200, categoria: 'Ahorro' })]
+    const r = ritmoAhorro(c, movs, '2030-03-10')
+    expect(r.total).toBe(700)
+    expect(r.media).toBe(150)
+    expect(r.siguiente?.o).toBe(1000)
+    // faltan 300: 150 este mes y 150 el siguiente
+    expect(r.llega).toBe('2030-04')
+    expect(r.meses.map((x) => x.v)).toEqual([0, 0, 0, 100, 200, 0])
   })
 })

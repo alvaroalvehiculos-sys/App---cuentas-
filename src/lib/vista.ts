@@ -1,6 +1,6 @@
 import type { Config, Deuda, Mov } from '../types'
 import { catDe } from './config'
-import { delMes, enSaldo, esConj, estadoDeudas, estadoFijos, estadoIngresos, haySaldo, planDeudas, planMes, presupuestos, saldoConjunta, signo } from './calc'
+import { ahorro, delMes, enSaldo, esConj, estadoDeudas, estadoFijos, estadoIngresos, haySaldo, planDeudas, planMes, presupuestos, saldoConjunta, signo } from './calc'
 import { diasDelMes, mesDe, moverMes, pad, r2 } from './fmt'
 
 // ---------- Lo que viene: lo que falta por pasar este mes y cómo quedará la cuenta ----------
@@ -237,4 +237,28 @@ export function saldoDiario(cfg: Config, movs: Mov[], k: string, hoy: string) {
   if (puntos.length < 2) return null
   const min = puntos.reduce((a, x) => (x.saldo < a.saldo ? x : a)), max = puntos.reduce((a, x) => (x.saldo > a.saldo ? x : a))
   return { puntos, min, max, primero: puntos[0], ultimo: puntos[puntos.length - 1] }
+}
+
+// ---------- Ahorro: lo apartado cada mes, el ritmo y cuándo se llega al siguiente objetivo ----------
+export function ritmoAhorro(cfg: Config, movs: Mov[], hoy: string) {
+  const mes = mesDe(hoy)
+  const cat = new Set(cfg.categorias.filter((c) => c.rol === 'ahorro').map((c) => c.n))
+  const por = new Map<string, number>()
+  for (const m of movs) if (m.tipo === 'gasto' && !m.noSaldo && cat.has(m.categoria)) por.set(mesDe(m.fecha), (por.get(mesDe(m.fecha)) ?? 0) + m.importe)
+  const meses = [5, 4, 3, 2, 1, 0].map((i) => moverMes(mes, -i)).map((m) => ({ m, v: r2(por.get(m) ?? 0) }))
+  const primero = movs.reduce((a, m) => (mesDe(m.fecha) < a ? mesDe(m.fecha) : a), mes)
+  const completos: string[] = []
+  for (let k = moverMes(mes, -1); k >= primero && completos.length < 3; k = moverMes(k, -1)) completos.push(k)
+  const media = completos.length ? r2(completos.reduce((a, k) => a + (por.get(k) ?? 0), 0) / completos.length) : 0
+  const a = ahorro(cfg, movs)
+  const siguiente = a.objetivos.find((x) => x.p < 1) ?? null
+  // Lo que falta, contando con que este mes se aparta lo de siempre si aún no se ha hecho
+  const esteMes = por.get(mes) ?? 0
+  let llega: string | null = null
+  if (siguiente && media > 0) {
+    const resto = siguiente.falta - Math.max(0, media - esteMes)
+    llega = resto <= 0.005 ? mes : moverMes(mes, Math.ceil(resto / media))
+  }
+  const previsto = (cfg.calendario ?? []).find((c) => c.m === mes)?.ahorro ?? null
+  return { ...a, meses, media, n: completos.length, esteMes: r2(esteMes), siguiente, llega, previsto }
 }

@@ -12,6 +12,7 @@ import { ES_DEMO } from './lib/demo'
 import { hayPin, pinCorrecto } from './lib/seguro'
 import { configInicial } from './lib/config'
 import { hoyISO, mesDe, parseImporte } from './lib/fmt'
+import Ahorro from './pages/Ahorro'
 import Ajustes from './pages/Ajustes'
 import Deudas from './pages/Deudas'
 import Inicio from './pages/Inicio'
@@ -136,13 +137,14 @@ export default function App() {
           {vista === 'resumen' && <Resumen {...p} />}
           {vista === 'plan' && <Plan {...p} />}
           {vista === 'deudas' && <Deudas {...p} />}
+          {vista === 'ahorro' && <Ahorro {...p} />}
           {vista === 'ajustes' && <Ajustes {...p} />}
         </div>
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-linea bg-white/95 px-2.5 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur" aria-label="Secciones">
         <div className="mx-auto grid max-w-[560px] grid-cols-5">
           {BARRA.map((b) => {
-            const on = b.id === vista || (b.id === 'inicio' && (vista === 'deudas' || vista === 'ajustes'))
+            const on = b.id === vista || (b.id === 'inicio' && (vista === 'deudas' || vista === 'ahorro' || vista === 'ajustes'))
             return (
               <button key={b.id} aria-current={on ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 py-1.5 text-[11px] font-semibold ${on ? 'text-tinta' : 'text-apagado'}`} onClick={() => { if (b.id !== 'inicio') setMesVista(mesDe(hoy)); ui.ir(b.id) }}>
                 <b.icono size={22} />
