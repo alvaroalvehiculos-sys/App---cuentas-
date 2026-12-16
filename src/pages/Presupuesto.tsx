@@ -261,20 +261,22 @@ export default function Presupuesto({ d, ui }: Props) {
         {!ing.filas.length && <Vacio>Apuntad aquí lo que entra cada mes (nóminas, ayudas…) para marcarlo como cobrado con un toque.</Vacio>}
         {ing.filas.map((r) => {
           const i = r.i, cero = i.a === 0
-          // A la derecha, en grande, lo que ha entrado de verdad. En verde y «Cobrado» solo cuando ha entrado entero
+          // A la derecha, lo que ha entrado de verdad: verde si está entero, naranja si va a medias y gris (0 €) si aún nada
           const dif = r.cobrado - i.a, pct = i.a ? Math.round((r.cobrado / i.a) * 100) : 0
           const cuando = r.m ? (r.m.noSaldo ? 'Ya estaba cobrado' : 'Cobrado el ' + fechaCorta(r.m.fecha)) : ''
-          const sub = i.multi ? `De ${eur(i.a)} previstos · entran sueltos`
-            : r.parcial ? <><b className="text-aviso">{pct}% cobrado</b> · {eur(r.cobrado)} de {eurR(i.a)} · faltan {eur(i.a - r.cobrado)}</>
-            : r.m ? (dif > 0.009 ? <>{cuando} · <b className="text-sube">{eur(dif)} más</b> de los {eurR(i.a)} previstos</> : cuando)
-            : i.sub || i.cat
-          const cifra = cero ? '0 €' : i.multi ? '+' + eurR(r.cobrado) : r.m ? '+' + (Math.abs(dif) > 0.009 ? eur(r.cobrado) : eurR(i.a)) : '+' + eurR(i.a)
+          const estado = cero ? 'nada' : r.hecho ? 'entero' : r.cobrado > 0 ? 'medias' : 'nada'
+          const sub = cero ? i.sub || i.cat
+            : estado === 'entero' ? (i.multi ? `Completo · ${eur(r.cobrado)} de ${eurR(i.a)}` : dif > 0.009 ? <>{cuando} · <b className="text-sube">{eur(dif)} más</b> de los {eurR(i.a)} previstos</> : cuando)
+            : estado === 'medias' ? <><b className="text-aviso">{pct}% cobrado</b> · {eur(r.cobrado)} de {eurR(i.a)} · faltan {eur(i.a - r.cobrado)}</>
+            : <><b>0% cobrado</b> · 0 € de {eurR(i.a)} previstos{i.sub ? <><br />{i.sub}</> : ''}</>
+          const cifra = cero ? '0 €' : estado === 'nada' ? '0 €' : '+' + (Math.abs(r.cobrado - Math.round(r.cobrado)) > 0.009 ? eur(r.cobrado) : eurR(r.cobrado))
+          const colorCifra = estado === 'entero' && !cero ? 'text-sube' : estado === 'medias' ? 'text-aviso' : 'text-apagado'
           return (
             <div key={i.id} className="flex cursor-pointer items-center gap-3 border-linea py-2.5 [&+&]:border-t" onClick={() => (r.parcial ? hojaCobrar(i, r.cobrado) : r.m ? ui.mov(r.m) : i.multi ? ui.mov(null, { tipo: 'ingreso', cat: i.cat }) : hojaCobrar(i))} data-fila-ingreso={r.parcial ? 'parcial' : r.hecho ? 'hecho' : 'pendiente'}>
               <IconoCat cfg={cfg} cat={i.cat} />
-              <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5"><span className={`min-w-0 truncate text-[15px] font-semibold ${r.hecho ? 'text-apagado' : ''}`}>{i.n}</span><button className="grid h-7 w-7 flex-none place-items-center rounded-lg bg-[#f2f5f6] text-tinta2" onClick={(e) => { e.stopPropagation(); hojaIngreso(cfg.ingresos.find((x) => x.id === i.id)) }} aria-label={'Cambiar lo previsto de ' + i.n} data-lapiz-ingreso><Pencil size={14} /></button></div><div className="mt-0.5 text-xs leading-snug text-apagado">{sub}</div>{r.parcial && <div className="mt-1.5"><Barra p={r.cobrado / i.a} color="#d9a20f" alto={6} /></div>}</div>
+              <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5"><span className={`min-w-0 truncate text-[15px] font-semibold ${r.hecho ? 'text-apagado' : ''}`}>{i.n}</span><button className="grid h-7 w-7 flex-none place-items-center rounded-lg bg-[#f2f5f6] text-tinta2" onClick={(e) => { e.stopPropagation(); hojaIngreso(cfg.ingresos.find((x) => x.id === i.id)) }} aria-label={'Cambiar lo previsto de ' + i.n} data-lapiz-ingreso><Pencil size={14} /></button></div><div className="mt-0.5 text-xs leading-snug text-apagado">{sub}</div>{estado === 'medias' && <div className="mt-1.5"><Barra p={r.cobrado / i.a} color="#d9a20f" alto={6} /></div>}</div>
               <div className="flex flex-none flex-col items-end gap-1">
-                <div className={`num whitespace-nowrap text-[15px] font-bold ${r.parcial ? 'text-aviso' : r.hecho && !r.m && !i.multi ? 'text-apagado' : 'text-sube'}`} data-cifra-ingreso>{cifra}</div>
+                <div className={`num whitespace-nowrap text-[15px] font-bold ${colorCifra}`} data-cifra-ingreso={estado}>{cifra}</div>
                 {i.multi ? (r.hecho ? <Hecho>Completo</Hecho> : <BotonFila verde>Apuntar</BotonFila>) : cero ? <Etiqueta>No entra</Etiqueta> : r.parcial ? <BotonFila>Apuntar el resto</BotonFila> : r.m ? <Hecho>Cobrado</Hecho> : <BotonFila verde>Marcar cobrado</BotonFila>}
               </div>
             </div>
