@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Config, Deuda, Mov } from '../types'
 import { configInicial } from './config'
-import { ritmoAhorro, cierreMes, cuandoToca, mediaCategoria, saldoDiario, deSiempre, finPorDeuda, comparaCategorias, desdeElPrincipio, loQueViene, mesesEntre, resumenAnual, ritmoDeudas, simularPlan } from './vista'
+import { medias, ritmoAhorro, cierreMes, cuandoToca, mediaCategoria, saldoDiario, deSiempre, finPorDeuda, comparaCategorias, desdeElPrincipio, loQueViene, mesesEntre, resumenAnual, ritmoDeudas, simularPlan } from './vista'
 
 let n = 0
 const mov = (p: Partial<Mov>): Mov => ({ id: 'v' + ++n, fecha: '2030-03-10', tipo: 'gasto', importe: 10, categoria: 'Compra', concepto: '', quien: 'Uno', pago: 'conjunta', creado: '2030-03-10T10:00:00', mod: 1, ...p })
@@ -141,5 +141,31 @@ describe('ahorro', () => {
     // 5.000: faltan 4.300 → 150 este mes y 28 meses más
     expect(r.objetivos.map((x) => x.llega)).toEqual(['2030-04', '2032-07'])
     expect(r.meses.map((x) => x.v)).toEqual([0, 0, 0, 100, 200, 0])
+  })
+})
+
+describe('medias de varios meses', () => {
+  const movs = [
+    mov({ fecha: '2030-01-10', importe: 300, categoria: 'Compra' }),
+    mov({ fecha: '2030-02-10', importe: 100, categoria: 'Compra' }),
+    mov({ fecha: '2030-02-12', importe: 500, categoria: 'Ocio' }),
+    mov({ fecha: '2030-02-01', importe: 1500, tipo: 'ingreso', categoria: 'Nómina' }),
+    mov({ fecha: '2030-02-03', importe: 999, tipo: 'traspaso', categoria: '' }),
+    mov({ fecha: '2030-03-05', importe: 50, categoria: 'Compra' }),
+  ]
+  it('usa los meses completos anteriores al actual y no cuenta los traspasos', () => {
+    const m = medias(movs, '2030-03-10', 2)
+    expect([m.n, m.desde, m.hasta]).toEqual([2, '2030-01', '2030-02'])
+    expect([m.gasto, m.ingreso, m.balance]).toEqual([450, 750, 300])
+    expect(m.cats.map((c) => [c.cat, c.media, c.peor.k])).toEqual([['Ocio', 250, '2030-02'], ['Compra', 200, '2030-01']])
+    expect(m.meses.map((x) => [x.k, x.g, x.top[0].cat])).toEqual([['2030-01', 300, 'Compra'], ['2030-02', 600, 'Ocio']])
+  })
+  it('si se piden más meses de los que hay, usa los que hay', () => {
+    const m = medias(movs, '2030-03-10', 12)
+    expect([m.n, m.pedidos]).toEqual([2, 12])
+  })
+  it('si solo hay el mes en curso, usa ese', () => {
+    const m = medias([mov({ fecha: '2030-03-05', importe: 50 })], '2030-03-10', 3)
+    expect([m.n, m.enCurso, m.gasto]).toEqual([1, true, 50])
   })
 })

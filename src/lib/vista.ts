@@ -265,3 +265,40 @@ export function ritmoAhorro(cfg: Config, movs: Mov[], hoy: string) {
   const previsto = (cfg.calendario ?? []).find((c) => c.m === mes)?.ahorro ?? null
   return { ...a, objetivos, meses, media, n: completos.length, esteMes: r2(esteMes), siguiente, llega, previsto }
 }
+
+/** Medias de los últimos n meses completos (sin contar el mes en curso): en qué se va el dinero y qué meses fueron más caros */
+export function medias(movs: Mov[], hoy: string, n: number) {
+  const este = mesDe(hoy)
+  const primero = movs.reduce((a, m) => (m.fecha < a ? m.fecha : a), hoy).slice(0, 7)
+  let lista = Array.from({ length: n }, (_, i) => moverMes(este, i - n)).filter((k) => k >= primero)
+  const enCurso = !lista.length
+  if (enCurso) lista = [este]
+  const cats = new Map<string, { total: number; por: Map<string, number> }>()
+  const meses = lista.map((k) => {
+    const por = new Map<string, number>()
+    let g = 0, i = 0
+    for (const m of delMes(movs, k)) {
+      if (m.tipo === 'ingreso') i += m.importe
+      else if (m.tipo === 'gasto') {
+        g += m.importe
+        por.set(m.categoria, (por.get(m.categoria) ?? 0) + m.importe)
+        const c = cats.get(m.categoria) ?? { total: 0, por: new Map<string, number>() }
+        c.total += m.importe
+        c.por.set(k, (c.por.get(k) ?? 0) + m.importe)
+        cats.set(m.categoria, c)
+      }
+    }
+    return { k, g: r2(g), i: r2(i), top: [...por.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([cat, v]) => ({ cat, v: r2(v) })) }
+  })
+  const nm = meses.length
+  const g = meses.reduce((a, x) => a + x.g, 0), i = meses.reduce((a, x) => a + x.i, 0)
+  return {
+    pedidos: n, n: nm, enCurso, desde: lista[0], hasta: lista[nm - 1],
+    gasto: r2(g / nm), ingreso: r2(i / nm), balance: r2((i - g) / nm), totalGasto: r2(g),
+    meses,
+    cats: [...cats.entries()].sort((a, b) => b[1].total - a[1].total).map(([cat, c]) => {
+      const peor = [...c.por.entries()].sort((a, b) => b[1] - a[1])[0]
+      return { cat, total: r2(c.total), media: r2(c.total / nm), p: g ? c.total / g : 0, peor: { k: peor[0], v: r2(peor[1]) } }
+    }),
+  }
+}

@@ -1,12 +1,13 @@
+import { useState } from 'react'
 import { Download, PiggyBank } from 'lucide-react'
 import { BarraMes, Cabecera, Plegable, TituloTarjeta } from '../components/filas'
-import { avisar, Barra, IconoCat, Vacio } from '../components/ui'
+import { avisar, Barra, IconoCat, Segmentos, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
 import { ahorro, delMes, pasoBonito, suma } from '../lib/calc'
 import { catDe, nombrePago } from '../lib/config'
 import { eur, eurR, fechaCorta, mesCorto, mesLargo, mesNombre, moverMes } from '../lib/fmt'
 import { aExcel } from '../lib/excel'
-import { cierreMes, comparaCategorias, desdeElPrincipio, resumenAnual, saldoDiario } from '../lib/vista'
+import { cierreMes, comparaCategorias, medias, desdeElPrincipio, resumenAnual, saldoDiario } from '../lib/vista'
 
 export function descargar(nombre: string, texto: string | Uint8Array, tipo: string) {
   const url = URL.createObjectURL(new Blob([texto as BlobPart], { type: tipo }))
@@ -19,7 +20,92 @@ export function descargar(nombre: string, texto: string | Uint8Array, tipo: stri
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
 
-export default function Resumen({ d, ui }: Props) {
+let modoGuardado: 'mes' | 'medias' = 'mes'
+let mesesGuardados = '6'
+
+export default function Resumen(p: Props) {
+  const [modo, setModo] = useState(modoGuardado)
+  const selector = <div className="flex" data-modo-resumen><Segmentos etiqueta="Qué ver" valor={modo} onCambio={(v) => { modoGuardado = v; setModo(v) }} opciones={[{ valor: 'mes', texto: 'Mes a mes' }, { valor: 'medias', texto: 'Medias' }]} /></div>
+  return modo === 'mes' ? <Mes {...p} selector={selector} /> : <Medias {...p} selector={selector} verMes={(k) => { p.ui.setMesVista(k); modoGuardado = 'mes'; setModo('mes'); window.scrollTo(0, 0) }} />
+}
+
+function Medias({ d, ui, selector, verMes }: Props & { selector: React.ReactNode; verMes: (k: string) => void }) {
+  const { cfg, movs } = d
+  const [n, setN] = useState(mesesGuardados)
+  const [todas, setTodas] = useState(false)
+  const [abierto, setAbierto] = useState('')
+  const m = medias(movs, ui.hoy, Number(n))
+  const verCat = (c: string) => { ui.buscar(c); ui.ir('movimientos') }
+  const cats = todas ? m.cats : m.cats.slice(0, 6)
+  const orden = [...m.meses].sort((a, b) => b.g - a.g)
+  const maxMes = orden[0]?.g ?? 0
+  const caja = 'rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5'
+  return (
+    <div className="flex flex-col gap-3.5">
+      <Cabecera sobre="Lo normal en vuestra casa" titulo="Resumen" />
+      {selector}
+      <div className="flex" data-meses-media><Segmentos etiqueta="Cuántos meses" valor={n} onCambio={(v) => { mesesGuardados = v; setN(v) }} opciones={['3', '6', '9', '12'].map((x) => ({ valor: x, texto: `${x} meses` }))} /></div>
+      {!m.totalGasto && !m.ingreso ? <div className="tarjeta"><Vacio>Aún no hay movimientos para sacar medias.</Vacio></div> : (
+        <>
+          <div className="tarjeta" data-media>
+            <TituloTarjeta>Un mes normal</TituloTarjeta>
+            <div className="text-center"><b className="num block text-[38px] font-extrabold leading-none tracking-tight text-baja" data-media-gasto>{eurR(m.gasto)}</b><span className="mt-1 block text-[13px] font-semibold text-apagado">gastáis de media al mes</span></div>
+            <div className="mt-3 grid grid-cols-2 gap-2 text-center">
+              <div className={caja}><div className="text-[11.5px] font-semibold text-apagado">Entra de media</div><b className="num block text-[15px] text-sube">{eurR(m.ingreso)}</b></div>
+              <div className={caja}><div className="text-[11.5px] font-semibold text-apagado">{m.balance >= 0 ? 'Sobra al mes' : 'Falta al mes'}</div><b className={`num block text-[15px] ${m.balance >= 0 ? '' : 'text-baja'}`}>{eurR(Math.abs(m.balance))}</b></div>
+            </div>
+            <p className="nota mt-2.5" data-media-nota>{m.enCurso ? 'Solo hay datos del mes en curso; aún no hay un mes entero.' : m.n === 1 ? `Solo cuenta ${mesLargo(m.desde)}.` : `Cuenta ${m.n} meses enteros: de ${mesNombre(m.desde)} a ${mesNombre(m.hasta)} de ${m.hasta.slice(0, 4)}.`}{!m.enCurso && m.n < m.pedidos ? ` No hay más meses apuntados.` : ''}{!m.enCurso ? ' El mes en curso no entra porque no ha acabado.' : ''}</p>
+          </div>
+          <div className="tarjeta" data-media-cats>
+            <TituloTarjeta>En qué se va, de media al mes</TituloTarjeta>
+            <div className="flex flex-col">
+              {cats.map((x) => (
+                <button key={x.cat} className="flex w-full items-center gap-2.5 border-linea py-2.5 text-left [&+&]:border-t" onClick={() => verCat(x.cat)} data-media-cat>
+                  <IconoCat cfg={cfg} cat={x.cat} t={34} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-2"><span className="truncate text-[14.5px] font-semibold">{x.cat}</span><b className="num whitespace-nowrap text-[14.5px]">{eurR(x.media)}<span className="font-medium text-apagado"> · {Math.round(x.p * 100)}%</span></b></span>
+                    <span className="mt-1 block"><Barra p={m.cats[0].total ? x.total / m.cats[0].total : 0} color={catDe(cfg, x.cat).c} alto={7} /></span>
+                    {m.n > 1 && <span className="num mt-1 block text-xs text-apagado">El mes más alto: {mesNombre(x.peor.k)}, {eurR(x.peor.v)}</span>}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {m.cats.length > 6 && <button className="mt-2 w-full rounded-[12px] bg-[#f2f5f6] py-2.5 text-[13.5px] font-semibold text-tinta2" onClick={() => setTodas(!todas)} data-media-todas>{todas ? 'Ver menos' : `Ver las ${m.cats.length} categorías`}</button>}
+          </div>
+          {m.n > 1 && (
+            <div className="tarjeta" data-media-meses>
+              <TituloTarjeta>Los meses, del más caro al más barato</TituloTarjeta>
+              <div className="flex flex-col">
+                {orden.map((x, ix) => {
+                  const dif = x.g - m.gasto
+                  return (
+                    <div key={x.k} className="border-linea py-2.5 [&+&]:border-t" data-media-mes>
+                      <button className="block w-full text-left" onClick={() => setAbierto(abierto === x.k ? '' : x.k)}>
+                        <span className="flex items-baseline justify-between gap-2"><span className="text-[14.5px] font-semibold">{ix + 1}. {mesLargo(x.k)}</span><b className="num whitespace-nowrap text-[14.5px]">{eurR(x.g)}</b></span>
+                        <span className="mt-1 block"><Barra p={maxMes ? x.g / maxMes : 0} color={dif > 0 ? '#e0533d' : '#0f9f77'} alto={7} /></span>
+                        <span className="mt-1 flex justify-between gap-2 text-xs text-apagado"><span className="min-w-0 truncate">{x.top.length ? 'Sobre todo ' + x.top.map((t) => t.cat.toLowerCase()).slice(0, 2).join(' y ') : 'Sin gastos'}</span><span className={`num whitespace-nowrap font-semibold ${Math.abs(dif) < 1 ? '' : dif > 0 ? 'text-baja' : 'text-sube'}`}>{Math.abs(dif) < 1 ? 'en la media' : `${dif > 0 ? '▲' : '▼'} ${eurR(Math.abs(dif))}`}</span></span>
+                      </button>
+                      {abierto === x.k && (
+                        <div className="mt-2 rounded-[12px] bg-[#f2f5f6] px-3 py-2 text-[13px]" data-media-mes-abierto>
+                          {x.top.map((t) => <div key={t.cat} className="flex justify-between gap-2 py-0.5"><span className="truncate text-tinta2">{t.cat}</span><b className="num">{eurR(t.v)}</b></div>)}
+                          <div className="flex justify-between gap-2 border-t border-linea py-0.5 pt-1.5 mt-1"><span className="text-tinta2">Entró ese mes</span><b className="num text-sube">{eurR(x.i)}</b></div>
+                          <button className="mt-1.5 w-full rounded-[10px] bg-white py-2 font-semibold text-tinta" onClick={() => verMes(x.k)}>Ver {mesNombre(x.k)} entero</button>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+              <p className="nota mt-2">La flecha dice cuánto por encima (▲) o por debajo (▼) de la media. Toca un mes para ver en qué se fue.</p>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
   const { cfg, movs } = d
   const k = ui.mesVista
   const por = new Map<string, number>()
@@ -58,6 +144,7 @@ export default function Resumen({ d, ui }: Props) {
   return (
     <div className="flex flex-col gap-3.5">
       <Cabecera sobre="Cómo va el mes y los anteriores" titulo="Resumen" />
+      {selector}
       <BarraMes ui={ui} />
       {cierre && (
         <div className="tarjeta" data-cierre>
