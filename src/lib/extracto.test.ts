@@ -58,6 +58,17 @@ describe('extracto del banco', () => {
     expect(r2.nuevos).toHaveLength(0)
     expect(r2.repetidos).toBe(5)
   })
+  it('lo de la hucha del banco se deja fuera y lo enviado a ella es un traspaso al ahorro', () => {
+    const c = { ...cfg(), cuentas: [...cfg().cuentas, { id: 'aho', nombre: 'Ahorro', tipo: 'ahorro' as const, color: '#000' }] }
+    const t = `Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance
+TRANSFER,Current,2030-03-06 10:00:00,2030-03-06 10:00:00,A EUR Cuenta Remunerada,-150.00,0.00,EUR,COMPLETED,10.00
+TRANSFER,Deposit,2030-03-06 10:00:00,2030-03-06 10:00:00,A EUR Cuenta Remunerada,150.00,0.00,EUR,COMPLETED,150.00
+INTEREST,Deposit,2030-03-08 10:00:00,2030-03-08 10:00:00,Interés neto pagado a Cuenta Remunerada,0.01,0.00,EUR,COMPLETED,150.01`
+    const l = leerExtracto(t, c, [])
+    expect(l.map((x) => [x.importe, x.que, !!x.hucha])).toEqual([[-150, 't:aho', false], [150, 'no', true], [0.01, 'no', true]])
+    const r = movimientosPegados(prepararExtracto(l, c, true).tabla, c, [], [], true)
+    expect(r.nuevos.map((m) => [m.tipo, m.pago, m.a, m.importe])).toEqual([['traspaso', 'conjunta', 'aho', 150]])
+  })
   it('un archivo que no es del banco da un aviso claro', () => {
     expect(() => leerExtracto('hola\nqué tal', cfg(), [])).toThrow(/No reconozco/)
   })

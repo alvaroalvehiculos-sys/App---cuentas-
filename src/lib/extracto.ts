@@ -11,6 +11,8 @@ export interface LineaBanco {
   que: Destino
   /** De dónde sale la propuesta: 'regla' (lo dijisteis otra vez), 'fijo', 'antes' (ya apuntado así), 'pista' o null si no lo sabe */
   por: 'regla' | 'fijo' | 'antes' | 'pista' | null
+  /** No es de la cuenta corriente sino de su hucha o depósito (por ejemplo, los intereses) */
+  hucha?: boolean
 }
 /** «c:Categoría» (gasto o ingreso según el signo), «t:idCuenta» (traspaso con esa cuenta), «no» (no traer) o '' si aún no se sabe */
 export type Destino = string
@@ -44,9 +46,11 @@ function fecha(s: string): string | null {
 const PISTAS: [RegExp, RegExp][] = [
   [/mercadona|carrefour|lidl|aldi|alcampo|ahorra ?mas|hipercor|supermerc|eroski|consum|\bdia\b|supercor|bonpreu|froiz|gadis/, /compra|super|comida|aliment/],
   [/shell|repsol|cepsa|\bbp\b|galp|petro|gasoliner|ballenoil|plenoil|plenergy/, /gasolin|combust|coche/],
-  [/restaur|burger|mcdonald|cerveceri|taberna|cafeteri|\bbar\b|pizz|kebab|sushi|telepizza|glovo|just eat|uber eats|vips|foster/, /ocio|cena|restaur|comer fuera/],
+  [/restaur|burger|mcdonald|\bkfc\b|cerveceri|taberna|cafeteri|\bcafe\b|\bbar\b|pizz|kebab|sushi|telepizza|domino|glovo|just eat|uber eats|\bvips\b|foster|goiko|montaditos|llao|starbucks|heladeri|bodega|meson|asador|tapas|gastro|cocina|brasa|grill|churreri|degustacion|karting|cine|bolera|teatro|ticketmaster/, /ocio|cena|restaur|comer fuera/],
+  [/air europa|iberia|ryanair|vueling|easyjet|renfe|booking|airbnb|\bhotel|hostal|camping/, /vacacion|viaje/],
+  [/uber|cabify|bolt|taxi|parking|aparcamiento|\bemt\b|metro de|peaje|autopista/, /transport|taxi|parking/],
   [/farmacia|clinica dental|dentista|optica/, /salud|farmacia|medic/],
-  [/veterinari|kiwoko|tiendanimal|zooplus/, /perro|mascota|gato|animal/],
+  [/veterinari|kiwoko|tiendanimal|zooplus|piensos|mascota/, /perro|mascota|gato|animal/],
   [/netflix|spotify|hbo|disney|apple\.com|icloud|prime video|youtube|dazn|movistar plus/, /suscrip/],
   [/iberdrola|endesa|naturgy|energy|energia|canal de isabel|aguas de|digi\b|movistar|vodafone|orange|masmovil|o2\b|pepephone/, /casa|suministr|luz|recibo/],
   [/zara|primark|h&m|mango|decathlon|peluquer|barber|pull ?& ?bear|bershka|stradivarius/, /ropa|peluq/],
@@ -74,6 +78,7 @@ export function leerExtracto(texto: string, cfg: Config, movs: Mov[]): LineaBanc
   const iSale = col(/saliente/, /^cargo/, /^debe/, /^retirad/, /^money out/, /^paid out/)
   const iEntra = col(/entrante/, /^abono/, /^haber/, /^ingres/, /^money in/, /^paid in/)
   const iEstado = col(/^state/, /^estado/)
+  const iProd = col(/^product/)
   if (iF < 0 || iD < 0 || (iI < 0 && iSale < 0 && iEntra < 0)) throw new Error('A este archivo le falta alguna columna: necesito la fecha, la descripción y el importe.')
 
   const reglas = cfg.reglasBanco ?? {}
@@ -83,6 +88,7 @@ export function leerExtracto(texto: string, cfg: Config, movs: Mov[]): LineaBanc
   for (const m of [...movs].sort((a, b) => a.creado.localeCompare(b.creado))) if (m.concepto) antes.set(m.tipo + '|' + claveBanco(m.concepto), m.categoria)
   const personas = cfg.personas.map((p) => limpio(p)).filter((p) => p.length > 2)
   const propias = cfg.cuentas.filter((c) => c.tipo === 'personal')
+  const ahorros = cfg.cuentas.filter((c) => c.tipo === 'ahorro')
 
   const lineas: LineaBanco[] = []
   for (const f of filas.slice(iCab + 1)) {
@@ -101,7 +107,11 @@ export function leerExtracto(texto: string, cfg: Config, movs: Mov[]): LineaBanc
     const regla = reglas[tipo + '|' + k]
     const fijo = imp < 0 ? cfg.fijos.find((x) => x.n.length > 3 && l.includes(limpio(x.n))) : cfg.ingresos.find((x) => x.n.length > 3 && l.includes(limpio(x.n)))
     const ant = antes.get(tipo + '|' + k)
+    // Lo que pasa dentro de la hucha o depósito del banco (su propia entrada, los intereses) no es un movimiento de la cuenta
+    const hucha = iProd >= 0 && /depos|saving|ahorr|remunerad|vault|pocket|hucha/.test(limpio(f[iProd] ?? ''))
     if (regla && vale(regla)) { que = regla; por = 'regla' }
+    else if (hucha) { que = 'no'; por = 'pista' }
+    else if (/cuenta remunerada|savings|vault|hucha|deposito/.test(l) && ahorros.length === 1) { que = 't:' + ahorros[0].id; por = 'pista' }
     else if (fijo && vale('c:' + fijo.cat)) { que = 'c:' + fijo.cat; por = 'fijo' }
     else if (ant && vale('c:' + ant)) { que = 'c:' + ant; por = 'antes' }
     else if (/transfer|traspaso|^pago de |^to |^from /.test(l) && personas.some((p) => l.includes(p))) {
@@ -113,7 +123,7 @@ export function leerExtracto(texto: string, cfg: Config, movs: Mov[]): LineaBanc
       const c = pista && cats(imp).find((x) => pista[1].test(limpio(x.n)))
       if (c) { que = 'c:' + c.n; por = 'pista' }
     }
-    lineas.push({ fecha: fe, importe: imp, texto: txt, que, por })
+    lineas.push({ fecha: fe, importe: imp, texto: txt, que, por, ...(hucha ? { hucha } : {}) })
   }
   if (!lineas.length) throw new Error('No he encontrado movimientos en el archivo.')
   return lineas

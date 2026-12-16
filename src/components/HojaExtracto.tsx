@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Props } from '../ctx'
 import { cambiarConfig, traerMovs } from '../db'
-import { claveBanco, conceptoBanco, leerExtracto, prepararExtracto, type LineaBanco } from '../lib/extracto'
+import { claveBanco, leerExtracto, prepararExtracto, type LineaBanco } from '../lib/extracto'
 import { eur, fechaCorta } from '../lib/fmt'
 import { movimientosPegados } from '../lib/pegar'
 import { avisar, Hoja } from './ui'
@@ -15,21 +15,25 @@ export default function HojaExtracto({ d, ui }: Props) {
   const [error, setError] = useState('')
   const [yaPagado, setYaPagado] = useState(true)
   const [verTodo, setVerTodo] = useState(false)
+  const [abierto, setAbierto] = useState<string | null>(null)
   const archivo = useRef<HTMLInputElement>(null)
 
   // Las líneas del mismo comercio se deciden de una vez
   const grupos = useMemo(() => {
-    const g = new Map<string, { k: string; texto: string; n: number; total: number; que: string; sabia: boolean; fechas: string[] }>()
+    const g = new Map<string, { k: string; texto: string; n: number; total: number; que: string; sabia: boolean; hucha: boolean; fechas: string[]; uno: { f: string; i: number }[] }>()
     for (const l of lineas ?? []) {
       const k = (l.importe < 0 ? 'g|' : 'i|') + claveBanco(l.texto)
-      const x = g.get(k) ?? { k, texto: conceptoBanco(l.texto), n: 0, total: 0, que: l.que, sabia: !!l.por, fechas: [] }
-      x.n++; x.total += l.importe; x.fechas.push(l.fecha)
+      const x = g.get(k) ?? { k, texto: l.texto.replace(/\s+/g, ' ').trim(), n: 0, total: 0, que: l.que, sabia: !!l.por, hucha: !!l.hucha, fechas: [], uno: [] }
+      x.n++; x.total += l.importe; x.fechas.push(l.fecha); x.uno.push({ f: l.fecha, i: l.importe })
       g.set(k, x)
     }
     return [...g.values()]
   }, [lineas])
   const decidir = (k: string, que: string) => setLineas((ls) => (ls ?? []).map((l) => ((l.importe < 0 ? 'g|' : 'i|') + claveBanco(l.texto) === k ? { ...l, que } : l)))
-  const dudas = grupos.filter((g) => !g.sabia), sabidas = grupos.filter((g) => g.sabia)
+  // Primero lo de más dinero: es donde más importa acertar
+  const dudas = grupos.filter((g) => !g.sabia).sort((a, b) => Math.abs(b.total) - Math.abs(a.total)), sabidas = grupos.filter((g) => g.sabia)
+  const porDecidir = dudas.filter((g) => !g.que && g.total < 0)
+  const todosA = (que: string) => { const ks = new Set(porDecidir.map((g) => g.k)); setLineas((ls) => (ls ?? []).map((l) => (ks.has((l.importe < 0 ? 'g|' : 'i|') + claveBanco(l.texto)) ? { ...l, que } : l))) }
   const prep = lineas ? prepararExtracto(lineas, cfg, yaPagado) : null
   let previa: ReturnType<typeof movimientosPegados> | null = null
   try { previa = preparado ?? prep ? movimientosPegados(preparado ?? prep!.tabla, cfg, d.deudas, [...d.movs, ...d.traspasos], true) : null } catch { previa = null }
@@ -48,23 +52,34 @@ export default function HojaExtracto({ d, ui }: Props) {
         {cfg.categorias.filter((c) => c.tipo === (gasto ? 'gasto' : 'ingreso')).map((c) => <option key={c.n} value={'c:' + c.n}>{c.n}</option>)}
       </optgroup>
       {cfg.cuentas.some((c) => c.tipo !== 'credito') && (
-        <optgroup label="No es gasto ni ingreso: dinero movido">
-          {cfg.cuentas.filter((c) => c.tipo !== 'credito').map((c) => <option key={c.id} value={'t:' + c.id}>{gasto ? 'Pasado a ' : 'Traído de '}{c.nombre}</option>)}
+        <optgroup label={gasto ? 'No es un gasto: es dinero nuestro que pasé a…' : 'No es un ingreso: es dinero nuestro que vino de…'}>
+          {cfg.cuentas.filter((c) => c.tipo !== 'credito').map((c) => <option key={c.id} value={'t:' + c.id}>{gasto ? 'Lo pasé a ' : 'Vino de '}{c.nombre}</option>)}
         </optgroup>
       )}
-      <option value="no">No traerlo</option>
+      <option value="no">No traerlo (dejarlo fuera)</option>
     </>
   )
-  const fila = (g: (typeof grupos)[number]) => (
-    <div key={g.k} className="border-linea py-2.5 [&+&]:border-t" data-linea>
-      <div className="flex items-baseline justify-between gap-2">
-        <div className="min-w-0 truncate text-[14.5px] font-semibold">{g.texto}</div>
-        <div className={`num flex-none text-[14.5px] font-bold ${g.total < 0 ? 'text-baja' : 'text-sube'}`}>{g.total > 0 ? '+' : '−'}{eur(Math.abs(g.total))}</div>
+  const fila = (g: (typeof grupos)[number]) => {
+    const f = [...g.fechas].sort()
+    return (
+      <div key={g.k} className="border-linea py-3 [&+&]:border-t" data-linea>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 break-words text-[14.5px] font-semibold leading-snug">{g.texto}</div>
+          <div className={`num flex-none text-[14.5px] font-bold ${g.total < 0 ? 'text-baja' : 'text-sube'}`}>{g.total > 0 ? '+' : '−'}{eur(Math.abs(g.total))}</div>
+        </div>
+        <div className="mt-1 text-[12.5px] leading-snug text-tinta2">
+          <b className={g.total < 0 ? 'text-baja' : 'text-sube'}>{g.hucha ? 'Dentro de la hucha del banco' : g.total < 0 ? 'Salió de la cuenta' : 'Entró en la cuenta'}</b>
+          {g.n > 1 ? <> · {g.n} veces, del {fechaCorta(f[0])} al {fechaCorta(f[f.length - 1])} · <button className="enlace" onClick={() => setAbierto(abierto === g.k ? null : g.k)}>{abierto === g.k ? 'ocultar' : 'ver cada una'}</button></> : <> · el {fechaCorta(f[0])}</>}
+        </div>
+        {abierto === g.k && (
+          <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-0.5 rounded-xl bg-fondo px-3 py-2 text-[12.5px] text-tinta2" data-cada>
+            {[...g.uno].sort((a, b) => b.f.localeCompare(a.f)).map((u, n) => <div key={n} className="flex justify-between"><span>{fechaCorta(u.f)}</span><span className="num font-semibold">{eur(Math.abs(u.i))}</span></div>)}
+          </div>
+        )}
+        <select className={`campo mt-2 py-2.5 text-[14px] ${g.que ? '' : 'border-aviso text-aviso'}`} value={g.que} onChange={(e) => decidir(g.k, e.target.value)} aria-label={'Dónde va ' + g.texto}>{opciones(g.total < 0)}</select>
       </div>
-      <div className="mt-0.5 text-xs text-apagado">{g.n > 1 ? `${g.n} veces` : fechaCorta(g.fechas[0])}</div>
-      <select className={`campo mt-1.5 py-2.5 text-[14px] ${g.que ? '' : 'border-aviso text-aviso'}`} value={g.que} onChange={(e) => decidir(g.k, e.target.value)} aria-label={'Dónde va ' + g.texto}>{opciones(g.total < 0)}</select>
-    </div>
-  )
+    )
+  }
   return (
     <Hoja titulo="Leer extracto del banco" onCerrar={ui.cerrar} alta>
       <div className="flex flex-col gap-3">
@@ -96,6 +111,18 @@ export default function HojaExtracto({ d, ui }: Props) {
             {dudas.length > 0 && (
               <div className="rounded-[18px] bg-white px-3.5 py-1" data-dudas>
                 <div className="pt-2.5 text-xs font-bold uppercase tracking-wide text-apagado">No los conozco: ¿dónde van?</div>
+                <p className="nota mt-1">Van de más a menos dinero. Cada uno dice si salió o entró en la cuenta del extracto. Elige la categoría, o di que es dinero vuestro movido entre cuentas.</p>
+                {porDecidir.length > 3 && (
+                  <div className="mt-2 rounded-xl bg-fondo px-3 py-2.5" data-todos>
+                    <div className="text-[13px] font-semibold">Atajo: poner de golpe los {porDecidir.length} gastos que quedan sin decidir en…</div>
+                    <select className="campo mt-1.5 py-2.5 text-[14px]" value="" onChange={(e) => e.target.value && todosA(e.target.value)} aria-label="Poner todos los gastos que quedan en">
+                      <option value="">— Elige una categoría —</option>
+                      {cfg.categorias.filter((c) => c.tipo === 'gasto').map((c) => <option key={c.n} value={'c:' + c.n}>{c.n}</option>)}
+                      <option value="no">No traer ninguno de esos</option>
+                    </select>
+                    <div className="nota mt-1">Decide antes los que te importen; el resto puedes mandarlo a «Otros» y cambiarlo luego uno a uno.</div>
+                  </div>
+                )}
                 {dudas.map(fila)}
               </div>
             )}
