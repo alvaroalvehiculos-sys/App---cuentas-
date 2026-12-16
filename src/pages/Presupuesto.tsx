@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Plus } from 'lucide-react'
+import { Check, ChevronDown, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { BarraMes, Cabecera, Etiqueta, Hecho, Pildora, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, HojaForm, IconoCat, Vacio, type Valores } from '../components/ui'
@@ -236,7 +236,7 @@ export default function Presupuesto({ d, ui }: Props) {
           return (
             <div key={i.id} className="flex cursor-pointer items-center gap-3 border-linea py-2.5 [&+&]:border-t" onClick={() => (r.parcial ? hojaCobrar(i, r.cobrado) : r.m ? ui.mov(r.m) : i.multi ? ui.mov(null, { tipo: 'ingreso', cat: i.cat }) : hojaCobrar(i))} data-fila-ingreso={r.parcial ? 'parcial' : r.hecho ? 'hecho' : 'pendiente'}>
               <IconoCat cfg={cfg} cat={i.cat} />
-              <div className="min-w-0 flex-1"><div className={`truncate text-[15px] font-semibold ${r.hecho ? 'text-apagado' : ''}`}>{i.n}</div><div className="mt-0.5 text-xs leading-snug text-apagado">{sub}</div>{r.parcial && <div className="mt-1.5"><Barra p={r.cobrado / i.a} color="#d9a20f" alto={6} /></div>}</div>
+              <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5"><span className={`min-w-0 truncate text-[15px] font-semibold ${r.hecho ? 'text-apagado' : ''}`}>{i.n}</span><button className="grid h-7 w-7 flex-none place-items-center rounded-lg bg-[#f2f5f6] text-tinta2" onClick={(e) => { e.stopPropagation(); hojaIngreso(cfg.ingresos.find((x) => x.id === i.id)) }} aria-label={'Cambiar lo previsto de ' + i.n} data-lapiz-ingreso><Pencil size={14} /></button></div><div className="mt-0.5 text-xs leading-snug text-apagado">{sub}</div>{r.parcial && <div className="mt-1.5"><Barra p={r.cobrado / i.a} color="#d9a20f" alto={6} /></div>}</div>
               <div className="flex flex-none flex-col items-end gap-1">
                 <div className={`num whitespace-nowrap text-[15px] font-bold ${r.parcial ? 'text-aviso' : r.hecho && !r.m && !i.multi ? 'text-apagado' : 'text-sube'}`} data-cifra-ingreso>{cifra}</div>
                 {i.multi ? (r.hecho ? <Hecho>Completo</Hecho> : <BotonFila verde>Apuntar</BotonFila>) : cero ? <Etiqueta>No entra</Etiqueta> : r.parcial ? <BotonFila>Apuntar el resto</BotonFila> : r.m ? <Hecho>Cobrado</Hecho> : <BotonFila verde>Marcar cobrado</BotonFila>}
