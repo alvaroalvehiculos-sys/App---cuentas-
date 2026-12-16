@@ -86,6 +86,12 @@ INTEREST,Deposit,2030-03-08 10:00:00,2030-03-08 10:00:00,Interés neto pagado a 
     expect(leerExtracto(t, con, []).map((x) => x.que)).toEqual(['c:Bizum enviado', 'c:Bizum recibido', 'c:Compras online', 'c:Efectivo del cajero'])
     expect(pistaPara('BIZUM A ALGUIEN', -5, con.categorias)).toBe('Bizum enviado')
   })
+  it('lee un .txt sin títulos, separado por barras', () => {
+    const t = `Cuenta inventada 0000
+03/03/2030|COMPRA TARJ. MERCADONA|03/03/2030|-45,05|954,95|ref|
+04/03/2030|NOMINA EMPRESA INVENTADA|04/03/2030|1.500,00|2.454,95|ref|`
+    expect(leerExtracto(t, cfg(), []).map((x) => [x.fecha, x.importe, x.texto])).toEqual([['2030-03-03', -45.05, 'COMPRA TARJ. MERCADONA'], ['2030-03-04', 1500, 'NOMINA EMPRESA INVENTADA']])
+  })
   it('un archivo que no es del banco da un aviso claro', () => {
     expect(() => leerExtracto('hola\nqué tal', cfg(), [])).toThrow(/No reconozco/)
   })

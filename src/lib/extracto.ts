@@ -42,6 +42,19 @@ function fecha(s: string): string | null {
   return m && k >= 0 ? `${m[3]}-${String(k + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}` : null
 }
 
+/** Archivo sin títulos: la fecha es la primera columna con fechas, el importe la primera con números y la descripción la de más letras */
+function adivinarColumnas(filas: string[][]): string[] | null {
+  const buenas = filas.filter((f) => f.length >= 3 && f.some((c) => fecha(c)))
+  if (!buenas.length) return null
+  const ancho = Math.max(...buenas.map((f) => f.length))
+  const casi = (ok: (c: string) => boolean) => Array.from({ length: ancho }, (_, i) => buenas.filter((f) => ok(f[i] ?? '')).length >= buenas.length * 0.8)
+  const esFecha = casi((c) => !!fecha(c)), esNumero = casi((c) => /\d/.test(c) && !/[a-z]{2}/i.test(c) && isFinite(numero(c)))
+  const letras = Array.from({ length: ancho }, (_, i) => buenas.reduce((a, f) => a + (f[i] ?? '').replace(/[^a-zñ]/gi, '').length, 0))
+  const iF = esFecha.indexOf(true), iD = letras.indexOf(Math.max(...letras)), iI = esNumero.findIndex((x, i) => x && !esFecha[i] && i !== iD)
+  if (iF < 0 || iI < 0 || !letras[iD]) return null
+  return Array.from({ length: ancho }, (_, i) => (i === iF ? 'fecha' : i === iD ? 'concepto' : i === iI ? 'importe' : ''))
+}
+
 /** Pistas para comercios muy conocidos: la palabra del extracto → la palabra que suele llevar la categoría */
 const PISTAS: [RegExp, RegExp][] = [
   [/mercadona|carrefour|lidl|aldi|alcampo|ahorra ?mas|hipercor|supermerc|eroski|consum|\bdia\b|supercor|bonpreu|froiz|gadis/, /compra|super|comida|aliment/],
@@ -76,12 +89,15 @@ const PISTAS: [RegExp, RegExp][] = [
 export function leerExtracto(texto: string, cfg: Config, movs: Mov[]): LineaBanco[] {
   // Algunos bancos ponen unas líneas de título antes de la tabla: se saltan
   const renglones = texto.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')
-  const desde = Math.max(0, renglones.findIndex((r) => /fecha|date/i.test(r) && /[;,\t]/.test(r)))
+  const conTitulos = renglones.findIndex((r) => /fecha|date/i.test(r) && /[;,\t|]/.test(r))
+  // Si no hay títulos (algunos .txt), se empieza en la primera línea que parece un movimiento: trozos separados y una fecha
+  const sinTitulos = renglones.findIndex((r) => /[;\t|]/.test(r) && r.split(/[;\t|]/).some((c) => fecha(c)))
+  const desde = Math.max(0, conTitulos >= 0 ? conTitulos : sinTitulos)
   const filas = leerTabla(renglones.slice(desde).join('\n'))
   // La cabecera es la primera fila que tiene una columna de fecha y otra de dinero
   const iCab = filas.findIndex((f) => f.some((c) => /^(fecha|date|started|completed|f\.)/i.test(limpio(c))) && f.some((c) => /importe|amount|cantidad|saliente|entrante|cargo|abono|debe|haber/.test(limpio(c))))
-  if (iCab < 0) throw new Error('No reconozco este archivo. Tiene que ser el de movimientos del banco en formato Excel o CSV (no PDF), con sus títulos de columna.')
-  const cab = filas[iCab].map(limpio)
+  const cab = iCab >= 0 ? filas[iCab].map(limpio) : adivinarColumnas(filas)
+  if (!cab) throw new Error('No reconozco este archivo. Tiene que ser el de movimientos del banco en formato CSV, Excel de texto o TXT (no PDF).')
   const col = (...ns: RegExp[]) => { for (const n of ns) { const i = cab.findIndex((c) => n.test(c)); if (i >= 0) return i } return -1 }
   const iF = col(/^started/, /^fecha de la trans/, /^fecha oper/, /^fecha$/, /^fecha/, /^date/, /^completed/, /^f\./)
   const iD = col(/^descrip/, /^concepto/, /^description/, /^detalle/, /^movimiento/, /^referencia/)

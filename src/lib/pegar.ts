@@ -5,7 +5,8 @@ import { parseImporte } from './fmt'
 export function leerTabla(texto: string): string[][] {
   const t = texto.replace(/\r\n?/g, '\n').trim()
   const primera = t.split('\n')[0] ?? ''
-  const sep = primera.includes('\t') ? '\t' : primera.split(';').length > primera.split(',').length ? ';' : ','
+  const cuenta = (c: string) => primera.split(c).length
+  const sep = primera.includes('\t') ? '\t' : cuenta('|') > Math.max(cuenta(';'), cuenta(',')) ? '|' : cuenta(';') > cuenta(',') ? ';' : ','
   const filas: string[][] = []
   let fila: string[] = []
   let celda = ''

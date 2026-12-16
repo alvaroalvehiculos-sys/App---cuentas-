@@ -176,7 +176,10 @@ export default function HojaExtracto({ d, ui }: Props) {
           const f = e.target.files?.[0]; e.target.value = ''
           if (!f) return
           try {
-            const t = await f.text()
+            // Algunos bancos guardan el archivo con las tildes «a la antigua»: si salen rotas, se lee de la otra manera
+            const bytes = await f.arrayBuffer()
+            let t = new TextDecoder('utf-8').decode(bytes)
+            if (t.includes('\uFFFD')) t = new TextDecoder('windows-1252').decode(bytes)
             const cab = (t.replace(/^\uFEFF/, '').split(/\r?\n/)[0] ?? '').toLowerCase()
             if (/(^|[;,\t])"?tipo/.test(cab) && /categor/.test(cab)) { movimientosPegados(t, cfg, d.deudas, [], true); setPreparado(t); setLineas(null) }
             else { setLineas(leerExtracto(t, cfg, d.movs)); setPreparado(null) }
