@@ -91,6 +91,8 @@ export interface IngresoPrevisto {
   multi?: boolean
   /** importes distintos en meses concretos */
   porMes?: Record<string, { a: number; sub?: string }>
+  /** meses en los que no entra (quitado solo de ese mes) */
+  sinMes?: string[]
   /** solo entra en los meses de porMes */
   soloPorMes?: boolean
   /** día del mes en que suele entrar */

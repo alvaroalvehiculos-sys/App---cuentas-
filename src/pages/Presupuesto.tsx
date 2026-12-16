@@ -155,7 +155,7 @@ export default function Presupuesto({ d, ui }: Props) {
         campos={[
           { k: 'n', etiqueta: 'Nombre', tipo: 'texto' },
           { k: 'a', etiqueta: i ? `Importe de ${mesNombre(k)} (€)` : 'Importe al mes (€)', tipo: 'importe' },
-          ...(i ? [{ k: 'solo', etiqueta: `Solo para ${mesNombre(k)} (los demás meses siguen como estaban)`, tipo: 'check' as const }] : []),
+          { k: 'solo', etiqueta: i ? `Solo para ${mesNombre(k)} (los demás meses siguen como estaban)` : `Solo entra en ${mesNombre(k)} (un ingreso extra, de una vez)`, tipo: 'check' as const },
           ...(otros.length ? [{ k: 'todos', etiqueta: `Poner este importe en todos los meses (quita el importe propio de ${otros.length === 1 ? 'otro mes' : `otros ${otros.length} meses`})`, tipo: 'check' as const }] : []),
           { k: 'cat', etiqueta: 'Categoría', tipo: 'select', opciones: catsIng.map((c) => ({ v: c.n, t: c.n })) },
           { k: 'quien', etiqueta: 'De quién', tipo: 'select', opciones: [{ v: '', t: 'De los dos' }, ...cfg.personas.map((p) => ({ v: p, t: p }))] },
@@ -177,7 +177,7 @@ export default function Presupuesto({ d, ui }: Props) {
           const porMes = v.todos ? {} : { ...(i?.porMes ?? {}) }
           if (v.solo) porMes[k] = { a, sub: propio?.sub ?? i?.sub }
           else delete porMes[k]
-          const f: IngresoPrevisto = { ...(i ?? {}), id: i?.id ?? nuevoId(), n, a: v.solo && i ? i.a : a, porMes: Object.keys(porMes).length ? porMes : undefined, soloPorMes: i?.soloPorMes && Object.keys(porMes).length && v.solo ? true : undefined, cat: String(v.cat), dia, quien: String(v.quien) || undefined, sub: String(v.sub).trim() || undefined, multi: !!v.multi || undefined, desde: String(v.desde) || undefined, hasta: String(v.hasta) || undefined }
+          const f: IngresoPrevisto = { ...(i ?? {}), id: i?.id ?? nuevoId(), n, a: v.solo && i ? i.a : a, porMes: Object.keys(porMes).length ? porMes : undefined, soloPorMes: (!i || i.soloPorMes) && Object.keys(porMes).length && v.solo ? true : undefined, cat: String(v.cat), dia, quien: String(v.quien) || undefined, sub: String(v.sub).trim() || undefined, multi: !!v.multi || undefined, desde: String(v.desde) || undefined, hasta: String(v.hasta) || undefined }
           await cambiarConfig((c) => ({ ingresos: i ? c.ingresos.map((x) => (x.id === i.id ? f : x)) : [...c.ingresos, f] }))
           avisar('Ingreso previsto guardado')
         }}
@@ -222,6 +222,32 @@ export default function Presupuesto({ d, ui }: Props) {
   // Siempre la versión más reciente (con los últimos movimientos), aunque la hoja se abriera antes
   const pagarRef = useRef(hojaPagarFijo)
   pagarRef.current = hojaPagarFijo
+  // Mantener pulsado un ingreso: quitarlo (solo de este mes o para siempre)
+  const pulso = useRef<{ t: ReturnType<typeof setTimeout> | null; largo: boolean; x: number; y: number }>({ t: null, largo: false, x: 0, y: 0 })
+  const soltar = () => { if (pulso.current.t) clearTimeout(pulso.current.t); pulso.current.t = null }
+  const alMantener = (accion: () => void) => ({
+    onPointerDown: (e: React.PointerEvent) => { soltar(); pulso.current.largo = false; pulso.current.x = e.clientX; pulso.current.y = e.clientY; pulso.current.t = setTimeout(() => { pulso.current.largo = true; navigator.vibrate?.(15); accion() }, 550) },
+    onPointerMove: (e: React.PointerEvent) => { if (Math.abs(e.clientX - pulso.current.x) + Math.abs(e.clientY - pulso.current.y) > 12) soltar() },
+    onPointerUp: soltar, onPointerLeave: soltar, onPointerCancel: soltar,
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  })
+  const hojaQuitarIngreso = (i: IngresoPrevisto) => {
+    const quitar = async (siempre: boolean) => {
+      await cambiarConfig((c) => ({ ingresos: siempre ? c.ingresos.filter((x) => x.id !== i.id) : c.ingresos.map((x) => (x.id === i.id ? { ...x, sinMes: [...new Set([...(x.sinMes ?? []), k])] } : x)) }))
+      avisar(siempre ? `${i.n} quitado` : `${i.n} quitado de ${mesNombre(k)}`)
+      ui.cerrar()
+    }
+    ui.hoja(
+      <Hoja titulo="Quitar ingreso previsto" onCerrar={ui.cerrar}>
+        <div className="flex flex-col gap-2.5" data-quitar-ingreso>
+          <p className="nota"><b className="text-tinta">{i.n}</b> · {eur(i.a)} previstos. No se borra ningún cobro ya apuntado: solo deja de salir aquí como previsto. Se puede deshacer.</p>
+          <button className="btn-peligro" onClick={() => quitar(true)}>Eliminar para siempre</button>
+          <button className="btn-gris" onClick={() => quitar(false)}>Quitar solo de {mesNombre(k)}</button>
+          <button className="btn-claro" onClick={ui.cerrar}>No quitar nada</button>
+        </div>
+      </Hoja>,
+    )
+  }
   // La lista de gastos del mes que viene; al apuntar uno se vuelve a ella para seguir con el siguiente
   const abrirSiguiente = () => ui.hoja(<HojaSiguiente key={Date.now()} d={d} ui={ui} mes={sig} abrir={(i, falta) => pagarRef.current(i, falta, sig + '-01')} />)
   type FilaFijo = (typeof fx.filas)[number]
@@ -283,7 +309,7 @@ export default function Presupuesto({ d, ui }: Props) {
           const cifra = cero ? '0 €' : estado === 'nada' ? '0 €' : '+' + (Math.abs(r.cobrado - Math.round(r.cobrado)) > 0.009 ? eur(r.cobrado) : eurR(r.cobrado))
           const colorCifra = estado === 'entero' && !cero ? 'text-sube' : estado === 'medias' ? 'text-aviso' : 'text-apagado'
           return (
-            <div key={i.id} className="flex cursor-pointer items-center gap-3 border-linea py-2.5 [&+&]:border-t" onClick={() => (r.parcial ? hojaCobrar(i, r.cobrado) : r.m ? ui.mov(r.m) : i.multi ? ui.mov(null, { tipo: 'ingreso', cat: i.cat }) : hojaCobrar(i))} data-fila-ingreso={r.parcial ? 'parcial' : r.hecho ? 'hecho' : 'pendiente'}>
+            <div key={i.id} className="flex cursor-pointer items-center gap-3 border-linea py-2.5 [&+&]:border-t" style={{ WebkitTouchCallout: 'none', userSelect: 'none', WebkitUserSelect: 'none' }} {...alMantener(() => hojaQuitarIngreso(cfg.ingresos.find((x) => x.id === i.id) ?? i))} onClick={() => { if (pulso.current.largo) { pulso.current.largo = false; return } if (r.parcial) hojaCobrar(i, r.cobrado); else if (r.m) ui.mov(r.m); else if (i.multi) ui.mov(null, { tipo: 'ingreso', cat: i.cat }); else hojaCobrar(i) }} data-fila-ingreso={r.parcial ? 'parcial' : r.hecho ? 'hecho' : 'pendiente'}>
               <IconoCat cfg={cfg} cat={i.cat} />
               <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5"><span className={`min-w-0 truncate text-[15px] font-semibold ${r.hecho ? 'text-apagado' : ''}`}>{i.n}</span><button className="grid h-7 w-7 flex-none place-items-center rounded-lg bg-[#f2f5f6] text-tinta2" onClick={(e) => { e.stopPropagation(); hojaIngreso(cfg.ingresos.find((x) => x.id === i.id)) }} aria-label={'Cambiar lo previsto de ' + i.n} data-lapiz-ingreso><Pencil size={14} /></button></div><div className="mt-0.5 text-xs leading-snug text-apagado">{sub}</div>{estado === 'medias' && <div className="mt-1.5"><Barra p={r.cobrado / i.a} color="#d9a20f" alto={6} /></div>}</div>
               <div className="flex flex-none flex-col items-end gap-1">
@@ -302,6 +328,7 @@ export default function Presupuesto({ d, ui }: Props) {
           </div>
         )}
         <button className="btn-gris mt-2 !min-h-11" onClick={() => hojaIngreso()}><Plus size={18} />Añadir ingreso previsto</button>
+        {ing.filas.length > 0 && <p className="nota mt-2">Mantén pulsado un ingreso para quitarlo.</p>}
       </div>
 
       <div className="tarjeta" data-fijos>

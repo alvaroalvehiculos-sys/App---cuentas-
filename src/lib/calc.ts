@@ -117,6 +117,7 @@ export function estadoFijos(cfg: Config, movs: Mov[], k: string) {
 
 // ---------- Ingresos previstos ----------
 export function previstoEn(i: IngresoPrevisto, k: string): { a: number; sub?: string } | null {
+  if (i.sinMes?.includes(k)) return null
   const p = i.porMes?.[k]
   if (p) return p
   if (i.soloPorMes) return null
