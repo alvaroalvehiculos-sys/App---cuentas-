@@ -1,14 +1,18 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Props } from '../ctx'
 import { cambiarConfig, traerMovs } from '../db'
-import { claveBanco, leerExtracto, prepararExtracto, type LineaBanco } from '../lib/extracto'
+import { claveBanco, leerExtracto, pistaPara, prepararExtracto, type LineaBanco } from '../lib/extracto'
+import { tipicasQueFaltan } from '../lib/config'
+import type { Categoria } from '../types'
 import { eur, fechaCorta } from '../lib/fmt'
 import { movimientosPegados } from '../lib/pegar'
 import { avisar, Hoja } from './ui'
 
 /** Leer el archivo de movimientos del banco: la app propone dónde va cada uno y solo pregunta lo que no sabe */
 export default function HojaExtracto({ d, ui }: Props) {
-  const { cfg } = d
+  // La hoja recibe los datos de cuando se abrió: las categorías añadidas aquí se suman a mano
+  const [extra, setExtra] = useState<Categoria[]>([])
+  const cfg = useMemo(() => ({ ...d.cfg, categorias: [...d.cfg.categorias, ...extra.filter((c) => !d.cfg.categorias.some((x) => x.n === c.n))] }), [d.cfg, extra])
   const [lineas, setLineas] = useState<LineaBanco[] | null>(null)
   // Un archivo ya preparado (con su columna de Tipo y Categoría) se trae tal cual, sin preguntar nada
   const [preparado, setPreparado] = useState<string | null>(null)
@@ -34,6 +38,30 @@ export default function HojaExtracto({ d, ui }: Props) {
   const dudas = grupos.filter((g) => !g.sabia).sort((a, b) => Math.abs(b.total) - Math.abs(a.total)), sabidas = grupos.filter((g) => g.sabia)
   const porDecidir = dudas.filter((g) => !g.que && g.total < 0)
   const todosA = (que: string) => { const ks = new Set(porDecidir.map((g) => g.k)); setLineas((ls) => (ls ?? []).map((l) => (ks.has((l.importe < 0 ? 'g|' : 'i|') + claveBanco(l.texto)) ? { ...l, que } : l))) }
+  // Categorías típicas que aún no tenéis: al añadir una, las líneas sin decidir que encajan se colocan solas
+  const faltan = tipicasQueFaltan(cfg)
+  const anadir = async (c: Categoria) => {
+    await cambiarConfig((k) => (k.categorias.some((x) => x.n === c.n) ? {} : { categorias: [...k.categorias, { ...c }] }))
+    setExtra((e) => [...e, c])
+    const toca = (l: LineaBanco) => !l.que && !!pistaPara(l.texto, l.importe, [c])
+    const n = (lineas ?? []).filter(toca).length
+    setLineas((ls) => ls && ls.map((l) => (toca(l) ? { ...l, que: 'c:' + c.n } : l)))
+    avisar(lineas ? `«${c.n}» añadida${n ? ` · ${n} movimientos colocados` : ''}` : `«${c.n}» añadida`)
+  }
+  const tipicas = faltan.length > 0 && (
+    <div className="rounded-[14px] bg-[#f2f5f6] px-3 py-2.5" data-tipicas>
+      <b className="block text-[13.5px] text-tinta">Categorías típicas que no tenéis</b>
+      <span className="mt-0.5 block text-[12.5px] leading-snug text-apagado">Toca las que queráis añadir. La app pondrá en ellas lo que encaje del extracto.</span>
+      {(['gasto', 'ingreso'] as const).map((t) => faltan.some((c) => c.tipo === t) && (
+        <div key={t} className="mt-2">
+          <span className="text-[11.5px] font-bold uppercase tracking-wide text-apagado">{t === 'gasto' ? 'Gastos' : 'Ingresos'}</span>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {faltan.filter((c) => c.tipo === t).map((c) => <button key={c.n} className="rounded-full bg-white px-3 py-1.5 text-[13px] font-semibold text-tinta" onClick={() => anadir(c)} data-tipica>+ {c.n}</button>)}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
   const prep = lineas ? prepararExtracto(lineas, cfg, yaPagado) : null
   let previa: ReturnType<typeof movimientosPegados> | null = null
   try { previa = preparado ?? prep ? movimientosPegados(preparado ?? prep!.tabla, cfg, d.deudas, [...d.movs, ...d.traspasos], true) : null } catch { previa = null }
@@ -98,6 +126,7 @@ export default function HojaExtracto({ d, ui }: Props) {
           <>
             <p className="nota">En la app de vuestro banco, descargad los movimientos en formato <b>Excel o CSV</b> (no PDF) y adjuntad aquí el archivo. La app lo lee dentro del móvil: no sale a ningún sitio.</p>
             <p className="nota">Pone cada gasto en su categoría, os pregunta solo los que no conoce y se acuerda para la próxima vez. Lo que ya esté apuntado no se repite.</p>
+            {tipicas}
             <button className="btn-verde" onClick={() => archivo.current?.click()}>Adjuntar el archivo del banco</button>
           </>
         ) : (
@@ -108,6 +137,7 @@ export default function HojaExtracto({ d, ui }: Props) {
               {(previa?.repetidos ?? 0) > 0 && <> <b className="text-tinta">{previa!.repetidos}</b> ya estaban apuntados y se saltan.</>}
               {prep!.sinDecidir > 0 && <> Quedan <b className="text-aviso">{prep!.sinDecidir}</b> sin decidir: si no eliges, no se traen.</>}
             </div>
+            {tipicas}
             {dudas.length > 0 && (
               <div className="rounded-[18px] bg-white px-3.5 py-1" data-dudas>
                 <div className="pt-2.5 text-xs font-bold uppercase tracking-wide text-apagado">No los conozco: ¿dónde van?</div>

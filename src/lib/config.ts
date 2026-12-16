@@ -33,6 +33,33 @@ export const CATEGORIAS_INICIALES: Categoria[] = [
   i('Otros ingresos', 'coins', '#d9a20f'),
 ]
 
+/**
+ * Categorías típicas que se pueden añadir con un toque (sirven sobre todo al leer extractos del banco).
+ * «ya» dice cuándo la casa ya tiene una parecida y no hace falta ofrecerla.
+ */
+export const CATEGORIAS_TIPICAS: { cat: Categoria; ya: RegExp }[] = [
+  { cat: g('Bizum enviado', 'smartphone', '#0ea5a4'), ya: /bizum/ },
+  { cat: g('Regalo boda', 'gift', '#d9468f'), ya: /boda/ },
+  { cat: g('Vacaciones y viajes', 'plane', '#1a9fc4'), ya: /vacacion|viaje/ },
+  { cat: g('Transporte', 'bus', '#4a6470'), ya: /transport|taxi|parking/ },
+  { cat: g('Compras online', 'shopping-cart', '#e07a1f'), ya: /online|amazon|internet/ },
+  { cat: g('Casa y muebles', 'house', '#a0663a'), ya: /mueble|hogar|bricol|decora/ },
+  { cat: g('Tecnología', 'smartphone', '#334155'), ya: /tecnolog|electron/ },
+  { cat: g('Farmacia', 'pill', '#e11d48'), ya: /farmac|salud|medic/ },
+  { cat: g('Formación', 'graduation-cap', '#6366f1'), ya: /formacion|curso|estudi|colegio/ },
+  { cat: g('Efectivo del cajero', 'coins', '#d9a20f'), ya: /efectivo|cajero/ },
+  { cat: g('Comisiones del banco', 'landmark', '#64748b'), ya: /comision|banco/ },
+  { cat: g('Impuestos y multas', 'receipt', '#b45309'), ya: /impuesto|multa|hacienda/ },
+  { cat: i('Bizum recibido', 'smartphone', '#0ea5a4'), ya: /bizum/ },
+  { cat: i('Intereses', 'landmark', '#475fa8'), ya: /interes/ },
+  { cat: i('Ventas', 'coins', '#e07a1f'), ya: /venta|wallapop|vinted/ },
+  { cat: i('Regalo recibido', 'gift', '#c026d3'), ya: /regalo/ },
+  { cat: i('Hacienda', 'receipt', '#b45309'), ya: /hacienda|renta/ },
+]
+const sinTildes = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+export const tipicasQueFaltan = (cfg: Config): Categoria[] =>
+  CATEGORIAS_TIPICAS.filter((t) => !cfg.categorias.some((c) => sinTildes(c.n) === sinTildes(t.cat.n) || (c.tipo === t.cat.tipo && t.ya.test(sinTildes(c.n))))).map((t) => t.cat)
+
 export const REGLAS_INICIALES = [
   'Primero, el ahorro. Sale el día que cobráis, como un recibo más.',
   'Las nóminas pagan el mes siguiente. La que entra a final de mes es para el mes que empieza.',

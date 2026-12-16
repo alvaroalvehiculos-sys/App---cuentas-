@@ -54,6 +54,17 @@ const PISTAS: [RegExp, RegExp][] = [
   [/netflix|spotify|hbo|disney|apple\.com|icloud|prime video|youtube|dazn|movistar plus/, /suscrip/],
   [/iberdrola|endesa|naturgy|energy|energia|canal de isabel|aguas de|digi\b|movistar|vodafone|orange|masmovil|o2\b|pepephone/, /casa|suministr|luz|recibo/],
   [/zara|primark|h&m|mango|decathlon|peluquer|barber|pull ?& ?bear|bershka|stradivarius/, /ropa|peluq/],
+  [/bizum/, /bizum/],
+  [/\bboda\b|lista de boda/, /boda/],
+  [/amazon|amzn|aliexpress|temu|shein|\bebay\b|zalando|paypal/, /online|amazon|internet/],
+  [/ikea|leroy|bricomart|bricodepot|obramat|bauhaus|maisons|conforama|zara home/, /mueble|hogar|bricol|decora/],
+  [/media ?markt|pccomponentes|apple store|\bfnac\b|worten|xiaomi/, /tecnolog|electron/],
+  [/cajero|reintegro|\batm\b|retirada de efectivo|cash withdrawal/, /efectivo|cajero/],
+  [/comision|mantenimiento de cuenta|cuota tarjeta|\bfee\b/, /comision|banco/],
+  [/agencia tributaria|\baeat\b|hacienda|\bdgt\b|multa|ayuntamiento|suma gestion|tasa /, /impuesto|multa|hacienda|renta/],
+  [/universidad|academia|udemy|escuela|matricula/, /formacion|curso|estudi|colegio/],
+  [/interes/, /interes/],
+  [/wallapop|vinted|milanuncios/, /venta|wallapop|vinted/],
   [/juguet|toys/, /nino|hijo|peque/],
   [/gimnasio|fitness|gym/, /gimnas|deporte/],
 ]
@@ -127,6 +138,13 @@ export function leerExtracto(texto: string, cfg: Config, movs: Mov[]): LineaBanc
   }
   if (!lineas.length) throw new Error('No he encontrado movimientos en el archivo.')
   return lineas
+}
+
+/** De unas categorías dadas, la que encaja con el texto del banco por las pistas (o nada) */
+export function pistaPara(texto: string, importe: number, cats: Config['categorias']): string {
+  const l = limpio(texto), tipo = importe < 0 ? 'gasto' : 'ingreso'
+  for (const [p, c] of PISTAS) if (p.test(l)) { const x = cats.find((k) => k.tipo === tipo && c.test(limpio(k.n))); if (x) return x.n }
+  return ''
 }
 
 /** Nombre corto y legible para el concepto */

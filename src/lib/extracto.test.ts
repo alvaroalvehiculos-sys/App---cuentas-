@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { configInicial } from './config'
-import { claveBanco, leerExtracto, prepararExtracto } from './extracto'
+import { claveBanco, leerExtracto, pistaPara, prepararExtracto } from './extracto'
+import { tipicasQueFaltan } from './config'
 import { movimientosPegados } from './pegar'
 import type { Config, Mov } from '../types'
 
@@ -68,6 +69,22 @@ INTEREST,Deposit,2030-03-08 10:00:00,2030-03-08 10:00:00,Interés neto pagado a 
     expect(l.map((x) => [x.importe, x.que, !!x.hucha])).toEqual([[-150, 't:aho', false], [150, 'no', true], [0.01, 'no', true]])
     const r = movimientosPegados(prepararExtracto(l, c, true).tabla, c, [], [], true)
     expect(r.nuevos.map((m) => [m.tipo, m.pago, m.a, m.importe])).toEqual([['traspaso', 'conjunta', 'aho', 150]])
+  })
+  it('las categorías típicas se ofrecen solo si faltan, y al tenerlas recogen lo suyo', () => {
+    const c = cfg()
+    const faltan = tipicasQueFaltan(c).map((x) => x.n)
+    expect(faltan).toContain('Bizum enviado')
+    expect(faltan).toContain('Bizum recibido')
+    expect(tipicasQueFaltan(configInicial()).map((x) => x.n)).not.toContain('Farmacia') // ya hay «Salud»
+    const con = { ...c, categorias: [...c.categorias, ...tipicasQueFaltan(c)] }
+    expect(tipicasQueFaltan(con)).toEqual([])
+    const t = `Fecha;Concepto;Importe
+03/03/2030;BIZUM A PERSONA INVENTADA;-20,00
+04/03/2030;BIZUM DE PERSONA INVENTADA;15,00
+05/03/2030;AMAZON EU SARL;-31,50
+06/03/2030;REINTEGRO CAJERO 1234;-50,00`
+    expect(leerExtracto(t, con, []).map((x) => x.que)).toEqual(['c:Bizum enviado', 'c:Bizum recibido', 'c:Compras online', 'c:Efectivo del cajero'])
+    expect(pistaPara('BIZUM A ALGUIEN', -5, con.categorias)).toBe('Bizum enviado')
   })
   it('un archivo que no es del banco da un aviso claro', () => {
     expect(() => leerExtracto('hola\nqué tal', cfg(), [])).toThrow(/No reconozco/)
