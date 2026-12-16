@@ -129,7 +129,7 @@ export function HojaDetalle({ d, ui, m }: Props & { m: Mov }) {
             <div className={`num whitespace-nowrap text-[19px] font-extrabold ${g ? 'text-baja' : 'text-sube'}`}>{g ? '−' : '+'}{eur(m.importe)}</div>
           </div>
           <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 border-t border-linea pt-2.5 text-[13px] text-tinta2">
-            {m.quien && <span>Lo apuntó <b className="text-tinta">{m.quien}</b></span>}
+            {m.quien && <span>{g ? 'Lo apuntó' : 'De'} <b className="text-tinta">{m.quien}</b></span>}
             <span>{g ? 'Pagado con' : 'Entró en'} <b className="text-tinta">{pago}</b></span>
             {m.noSaldo && <span>No movió el saldo</span>}
           </div>

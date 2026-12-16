@@ -27,6 +27,12 @@ export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | nu
   const [concepto, setConcepto] = useState(mov?.concepto ?? '')
   const [fecha, setFecha] = useState(mov?.fecha ?? hoy)
   const [quien, setQuien] = useState(mov?.quien || previo?.quien || localStorage.getItem('quien') || cfg.personas[0] || '')
+  // En un ingreso puede venir de alguien de fuera (una empresa, una devolución…): «Otro» y se escribe quién
+  const deFuera = !!mov && mov.tipo === 'ingreso' && !!mov.quien && !cfg.personas.includes(mov.quien)
+  const [otro, setOtro] = useState(deFuera)
+  const [otroNombre, setOtroNombre] = useState(deFuera && mov!.quien !== 'Otro' ? mov!.quien : '')
+  const esOtro = otro && tipo === 'ingreso'
+  const quienOk = esOtro ? otroNombre.trim().slice(0, 40) || 'Otro' : cfg.personas.includes(quien) || !cfg.personas.length ? quien : cfg.personas[0]
   const [pago, setPago] = useState(mov?.pago ?? previo?.pago ?? 'conjunta')
   const [deuda, setDeuda] = useState<string | null>(mov?.deuda ?? null)
   const [error, setError] = useState('')
@@ -74,8 +80,8 @@ export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | nu
     if (!(importe > 0)) return setError('Escribe el importe con el teclado.')
     let texto = concepto.trim().slice(0, 120)
     if (esDeuda && deudaOk && !texto) texto = 'Pago a ' + (d.deudas.find((x) => x.id === deudaOk)?.nombre ?? '')
-    await guardarMov({ ...(mov ?? {}), id: mov?.id, creado: mov?.creado, fecha, tipo, importe, categoria: cat!, concepto: texto, quien, pago: pagoOk, deuda: deudaOk ?? undefined }, cfg)
-    if (!ES_DEMO) localStorage.setItem('quien', quien)
+    await guardarMov({ ...(mov ?? {}), id: mov?.id, creado: mov?.creado, fecha, tipo, importe, categoria: cat!, concepto: texto, quien: quienOk, pago: pagoOk, deuda: deudaOk ?? undefined }, cfg)
+    if (!ES_DEMO && !esOtro) localStorage.setItem('quien', quienOk)
     avisar(mov ? 'Cambios guardados' : `${tipo === 'gasto' ? 'Gasto' : 'Ingreso'} de ${eur(importe)} apuntado`)
     ui.setMesVista(fecha.slice(0, 7))
     ui.cerrar()
@@ -147,9 +153,12 @@ export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | nu
               <input type="date" aria-label="Elegir fecha" className="absolute bottom-0 right-0 top-0 w-1/3 opacity-0" value={fecha} onChange={(e) => e.target.value && setFecha(e.target.value)} />
             </div>
           </Fila>
-          {cfg.personas.length > 1 && (
-            <Fila etiqueta="Quién"><Segmentos etiqueta="Quién" valor={quien} onCambio={setQuien} opciones={cfg.personas.map((p) => ({ valor: p, texto: p }))} /></Fila>
+          {(cfg.personas.length > 1 || tipo === 'ingreso') && (
+            <Fila etiqueta={tipo === 'ingreso' ? 'De quién' : 'Quién'}>
+              <Segmentos etiqueta="Quién" valor={esOtro ? '~otro' : quienOk} onCambio={(v) => { if (v === '~otro') setOtro(true); else { setOtro(false); setQuien(v) } }} opciones={[...cfg.personas.map((p) => ({ valor: p, texto: p })), ...(tipo === 'ingreso' ? [{ valor: '~otro', texto: 'Otro' }] : [])]} />
+            </Fila>
           )}
+          {esOtro && <input className="campo mt-2" value={otroNombre} onChange={(e) => setOtroNombre(e.target.value)} placeholder="¿Quién ha hecho el ingreso? (una empresa, un familiar…)" maxLength={40} aria-label="Quién ha hecho el ingreso" autoFocus data-otro-quien />}
           {pagos.length > 1 && (
             <Fila etiqueta={tipo === 'gasto' ? 'Pago' : 'Entra en'}><Segmentos etiqueta="Pago" valor={pagoOk} onCambio={setPago} opciones={pagos} columnas={Math.min(3, pagos.length)} /></Fila>
           )}
