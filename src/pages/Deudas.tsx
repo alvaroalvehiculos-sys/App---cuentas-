@@ -1,19 +1,19 @@
-import { ChevronLeft, Plus } from 'lucide-react'
+import { Plus, TrendingDown } from 'lucide-react'
 import { useState } from 'react'
-import { Cabecera, Etiqueta, FilaMov, TituloTarjeta } from '../components/filas'
+import { Cabecera, Etiqueta, FilaMov, Plegable, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, Hoja, HojaForm, Vacio } from '../components/ui'
 import { quienUltimo, type Props } from '../ctx'
 import { borrarDeuda, guardarDeuda, guardarMov } from '../db'
-import { estadoDeudas, ordenDesc, type EstadoDeuda } from '../lib/calc'
-import { aTexto, eur, eurR, fechaCorta, mesNombre, parseImporte } from '../lib/fmt'
-import { finPorDeuda } from '../lib/vista'
-import type { Deuda } from '../types'
+import { estadoDeudas, ordenDesc, pasoBonito, type EstadoDeuda } from '../lib/calc'
+import { aTexto, eur, eurR, fechaCorta, mesCorto, mesDe, mesNombre, moverMes, parseImporte } from '../lib/fmt'
+import { finPorDeuda, ritmoDeudas, simularPlan } from '../lib/vista'
+import type { Deuda, Mov } from '../types'
 
 export default function Deudas({ d, ui }: Props) {
   const ds = estadoDeudas(d.deudas, d.movs, ui.hoy)
   const fines = d.cfg.calendario?.length ? finPorDeuda(d.cfg, d.deudas, d.movs, ui.hoy) : new Map<string, string>()
   const deCuotas = new Set(d.deudas.flatMap((x) => x.cuotas ?? []))
-  const pagos = d.movs.filter((m) => m.tipo === 'gasto' && (m.deuda || (m.fijo && deCuotas.has(m.fijo)))).sort(ordenDesc).slice(0, 8)
+  const todos = d.movs.filter((m) => m.tipo === 'gasto' && (m.deuda || (m.fijo && deCuotas.has(m.fijo)))).sort(ordenDesc)
   const deudaPara = d.cfg.categorias.find((c) => c.rol === 'deudas')?.n ?? 'Deudas'
 
   const hojaPago = (x: EstadoDeuda) =>
@@ -34,17 +34,57 @@ export default function Deudas({ d, ui }: Props) {
         onCerrar={ui.cerrar}
       />,
     )
+  // Números de las deudas: lo pagado este mes, este año y desde el principio
+  const mes = mesDe(ui.hoy), anio = mes.slice(0, 4)
+  const sumar = (l: Mov[]) => l.reduce((t, m) => t + m.importe, 0)
+  const reales = todos.filter((m) => !m.noSaldo)
+  const ingresos = d.movs.filter((m) => m.tipo === 'ingreso')
+  const parte = (v: number, todo: number) => (todo > 0 ? `${Math.round((v / todo) * 100)}% de lo que ha entrado` : 'Sin ingresos apuntados')
+  const porMes = new Map<string, number>()
+  for (const m of reales) porMes.set(mesDe(m.fecha), (porMes.get(mesDe(m.fecha)) ?? 0) + m.importe)
+  const esteMes = porMes.get(mes) ?? 0
+  const delAnio = sumar(reales.filter((m) => m.fecha.startsWith(anio)))
+  const primero = d.movs.reduce((x, m) => (mesDe(m.fecha) < x ? mesDe(m.fecha) : x), mes)
+  const completos: string[] = []
+  for (let k = moverMes(mes, -1); k >= primero && completos.length < 3; k = moverMes(k, -1)) completos.push(k)
+  const media = completos.length ? completos.reduce((t, k) => t + (porMes.get(k) ?? 0), 0) / completos.length : 0
+  const vsMedia = media > 0 ? esteMes - media : null
+  const mejor = [...porMes.entries()].sort((x, y) => y[1] - x[1])[0]
+  const meses = [5, 4, 3, 2, 1, 0].map((i) => moverMes(mes, -i)).map((m) => ({ m, v: porMes.get(m) ?? 0 }))
+  const fin = d.cfg.calendario?.length ? simularPlan(d.cfg, d.deudas, d.movs, ui.hoy) : ritmoDeudas(d.deudas, d.movs, ui.hoy)?.fin ?? null
+  const pendientes = ds.lista.filter((x) => x.queda > 0)
+  const pTotal = ds.ini ? ds.pagado / ds.ini : 0
+  const max = Math.max(...meses.map((x) => x.v), 0)
+  const paso = pasoBonito(max / 3), tope = paso * 3 || 1
+  const W = 320, H = 150, L = 38, B = 24, T = 8, cw = (W - L) / 6
+  const y = (v: number) => T + (H - T - B) * (1 - v / tope)
+  const elegir = () =>
+    pendientes.length === 1 ? hojaPago(pendientes[0]) : ui.hoja(
+      <Hoja titulo="¿Qué deuda habéis pagado?" onCerrar={ui.cerrar}>
+        <div className="flex flex-col gap-2" data-elegir-deuda>
+          {pendientes.map((x) => (
+            <button key={x.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3.5 text-left" onClick={() => hojaPago(x)}>
+              <b className="min-w-0 truncate text-[15px]">{x.nombre}</b><span className="num flex-none font-bold text-[#c62828]">{eur(x.queda)}</span>
+            </button>
+          ))}
+        </div>
+      </Hoja>,
+    )
   let puesto = 0
   return (
     <div className="flex flex-col gap-3.5">
-      <button className="flex h-[38px] items-center gap-1 self-start rounded-xl bg-white pl-2 pr-3 text-sm font-semibold" onClick={() => ui.ir('inicio')}><ChevronLeft size={20} />Inicio</button>
       <Cabecera sobre="Lo que debéis y cuánto queda" titulo="Deudas" />
-      <div className="rounded-3xl bg-gradient-to-br from-[#123b49] to-tinta p-5 text-white">
-        <div className="text-[13px] text-[#b9cdd3]">Pendiente en total</div>
-        <div className="num mb-2.5 mt-1 text-4xl font-extrabold tracking-tight" data-total>{eur(ds.queda)}</div>
-        <Barra p={ds.ini ? ds.pagado / ds.ini : 0} color="#5be0b5" fondo="#ffffff1f" />
-        <div className="mt-2 flex justify-between text-xs text-[#a9c2c9]"><span>Pagado {eurR(ds.pagado)} · <b className="text-white" data-pct-total>{pct(ds.pagado, ds.ini)}%</b></span><span>de {eurR(ds.ini)}</span></div>
+      <div className="rounded-3xl bg-gradient-to-br from-[#d32f2f] to-[#5a0d0d] p-5 text-white" data-deudas-total>
+        <div className="flex items-center gap-2 text-[13px] text-[#ffd0cc]"><TrendingDown size={18} />Debéis todavía</div>
+        <div className="num mb-2.5 mt-1 text-[40px] font-extrabold leading-none tracking-tight" data-total>{eur(ds.queda)}</div>
+        <Barra p={pTotal} color="#ffffff" fondo="#ffffff2e" alto={10} />
+        <div className="mt-2 flex justify-between text-xs text-[#ffd0cc]"><span>Quitado <b className="text-white" data-pct-total>{pct(ds.pagado, ds.ini)}%</b> · {eurR(ds.pagado)}</span><span>de {eurR(ds.ini)}</span></div>
+        {ds.lista.length > 0 && (ds.queda <= 0.005
+          ? <div className="mt-3.5 rounded-2xl bg-white/10 px-3.5 py-3 text-[14.5px] font-bold">¡Cero deudas! Ya no debéis nada.</div>
+          : <div className="mt-3.5 rounded-2xl bg-white/10 px-3.5 py-3 text-[14.5px] leading-snug" data-deudas-fin>{ds.siguiente ? <>La siguiente en caer: <b>{ds.siguiente.nombre}</b> (quedan {eurR(ds.siguiente.queda)}).</> : <>Lo que queda baja solo con sus cuotas.</>}{fin && <> A este ritmo, sin deudas en <b>{mesNombre(fin)} de {fin.slice(0, 4)}</b>.</>}</div>)}
       </div>
+      {pendientes.length > 0 && <button className="btn bg-[#c62828] text-white" onClick={elegir} data-pagar-deuda><Plus size={20} />Apuntar un pago</button>}
+
       {!ds.lista.length && <div className="rounded-[22px] bg-white"><Vacio>No hay deudas apuntadas.</Vacio></div>}
       {ds.lista.map((x) => {
         const hecha = x.queda <= 0
@@ -52,26 +92,64 @@ export default function Deudas({ d, ui }: Props) {
         return (
           <div key={x.id} className={`flex cursor-pointer flex-col gap-2.5 rounded-[22px] bg-white p-4 ${hecha ? 'opacity-60' : ''}`} onClick={() => hojaPago(x)} data-deuda>
             <div className="flex items-center gap-3">
-              <div className={`grid h-[30px] w-[30px] flex-none place-items-center rounded-[10px] text-[13px] font-extrabold ${!hecha && !x.auto && puesto === 1 ? 'bg-tinta text-white' : 'bg-tinta/10'}`}>{hecha ? '✓' : x.auto ? '↻' : puesto}</div>
+              <div className={`grid h-[30px] w-[30px] flex-none place-items-center rounded-[10px] text-[13px] font-extrabold ${hecha ? 'bg-sube/15 text-sube' : !x.auto && puesto === 1 ? 'bg-[#c62828] text-white' : 'bg-[#c62828]/10 text-[#c62828]'}`}>{hecha ? '✓' : x.auto ? '↻' : puesto}</div>
               <div className="min-w-0 flex-1"><b className="block text-base">{x.nombre}</b><span className="text-xs text-apagado">{x.nota}</span></div>
-              <div className="flex-none text-right"><b className={`num block text-lg font-extrabold tracking-tight ${hecha ? 'text-sube' : ''}`}>{hecha ? 'Saldada' : eur(x.queda)}</b><span className="text-[11px] font-semibold text-apagado">{hecha ? '' : 'pendiente'}</span></div>
+              <div className="flex-none text-right"><b className={`num block text-lg font-extrabold tracking-tight ${hecha ? 'text-sube' : 'text-[#c62828]'}`}>{hecha ? 'Saldada' : eur(x.queda)}</b><span className="text-[11px] font-semibold text-apagado">{hecha ? '' : 'pendiente'}</span></div>
             </div>
-            <Barra p={x.inicial ? x.pagado / x.inicial : 0} color="#0f9f77" />
+            <Barra p={x.inicial ? x.pagado / x.inicial : 0} color="#0f9f77" fondo={hecha ? '#e2efe9' : '#f6c9c4'} alto={10} />
             <div className="flex items-center justify-between gap-2 text-xs text-apagado">
-              <span><b className="text-sube" data-pct>{pct(x.pagado, x.inicial)}% pagado</b> · {eur(x.pagado)} de {eur(x.inicial)}{fines.has(x.id) && <span data-fin><br />Según el plan, saldada en <b className="text-tinta2">{mesNombre(fines.get(x.id)!)} de {fines.get(x.id)!.slice(0, 4)}</b></span>}</span>
-              {hecha || x.auto ? (x.saldaEl && !hecha ? <Etiqueta>Se salda sola el {fechaCorta(x.saldaEl)}</Etiqueta> : null) : <span className="rounded-[9px] bg-tinta px-3 py-1.5 text-xs font-bold text-white">He pagado</span>}
+              <span><b className={hecha ? 'text-sube' : 'text-tinta2'} data-pct>{pct(x.pagado, x.inicial)}% pagado</b> · {eur(x.pagado)} de {eur(x.inicial)}{fines.has(x.id) && <span data-fin><br />Según el plan, saldada en <b className="text-tinta2">{mesNombre(fines.get(x.id)!)} de {fines.get(x.id)!.slice(0, 4)}</b></span>}</span>
+              {hecha || x.auto ? (x.saldaEl && !hecha ? <Etiqueta>Se salda sola el {fechaCorta(x.saldaEl)}</Etiqueta> : null) : <span className="rounded-[9px] bg-[#c62828] px-3 py-1.5 text-xs font-bold text-white">He pagado</span>}
             </div>
           </div>
         )
       })}
-      <button className="btn-claro" onClick={() => ui.hoja(<HojaDeuda d={d} ui={ui} />)}><Plus size={20} />Añadir otra deuda</button>
-      <div className="tarjeta">
-        <TituloTarjeta>Últimos pagos de deudas</TituloTarjeta>
-        {pagos.length ? pagos.map((m) => <FilaMov key={m.id} d={d} ui={ui} m={m} conFecha />) : <div className="pb-1.5 pt-1 text-sm text-apagado">Todavía no habéis apuntado pagos.</div>}
+      {ds.lista.length > 0 && <p className="nota -mt-1 px-1">En cada barra, lo rojo es lo que todavía debéis y lo verde lo que ya habéis quitado.</p>}
+
+      <div className="tarjeta" data-ritmo-deudas>
+        <TituloTarjeta derecha={esteMes > 0 ? <span className="pildora bg-sube/10 text-sube">Este mes: {eurR(esteMes)}</span> : <span className="pildora bg-[#c62828]/10 text-[#c62828]">Este mes: aún nada</span>}>Pagado mes a mes</TituloTarjeta>
+        {!max ? <Vacio>Cuando apuntéis pagos de deudas veréis aquí cuánto quitáis cada mes.</Vacio> : (
+          <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="Lo pagado a deudas en los últimos seis meses">
+            {[0, 1, 2, 3].map((i) => {
+              const v = paso * i, yy = y(v)
+              return <g key={i}><line x1={L} x2={W} y1={yy} y2={yy} stroke="#e2eaec" /><text x={L - 6} y={yy + 3.5} textAnchor="end" fontSize="9.5" fill="#8a9ca4">{v >= 1000 ? (v / 1000).toLocaleString('es-ES') + 'k' : v}</text></g>
+            })}
+            {meses.map((x, i) => {
+              const cx = L + cw * i + cw / 2, on = x.m === mes
+              return (
+                <g key={x.m}>
+                  <rect x={cx - 11} y={y(x.v)} width="22" height={H - B - y(x.v)} rx="4" fill="#c62828" opacity={on ? 1 : 0.55} />
+                  <text x={cx} y={H - 7} textAnchor="middle" fontSize="10.5" fontWeight={on ? 700 : 500} fill={on ? '#0d2b36' : '#8a9ca4'}>{mesCorto(x.m)}</text>
+                </g>
+              )
+            })}
+          </svg>
+        )}
+        {media > 0 && <p className="mt-2 text-[14px] leading-snug text-tinta2">{completos.length === 1 ? 'El mes pasado quitasteis' : 'De media quitáis'} <b className="num text-tinta">{eurR(media)}{completos.length > 1 ? ' al mes' : ''}</b> de deuda.</p>}
       </div>
+
+      <div className="tarjeta" data-deudas-datos>
+        <TituloTarjeta>En números</TituloTarjeta>
+        <div className="grid grid-cols-2 gap-2">
+          <Dato k={`Pagado en ${mesNombre(mes)}`} v={eurR(esteMes)} n={parte(esteMes, sumar(ingresos.filter((m) => mesDe(m.fecha) === mes)))} />
+          <Dato k={`Pagado en ${anio}`} v={eurR(delAnio)} n={parte(delAnio, sumar(ingresos.filter((m) => m.fecha.startsWith(anio))))} />
+          <Dato k="De media al mes" v={media > 0 ? eurR(media) : '—'} n={vsMedia == null ? 'Hace falta un mes entero' : Math.abs(vsMedia) < 0.5 ? 'Este mes vais igual que la media' : vsMedia >= 0 ? `Este mes vais ${eurR(vsMedia)} por encima` : `Este mes faltan ${eurR(-vsMedia)} para igualarla`} />
+          <Dato k="Mejor mes" v={mejor ? eurR(mejor[1]) : '—'} n={mejor ? `${mesNombre(mejor[0])} de ${mejor[0].slice(0, 4)}` : 'Todavía ninguno'} />
+        </div>
+        <p className="mt-3 text-[14px] leading-snug text-tinta2">Deudas vivas: <b className="num text-tinta">{pendientes.length}</b> de {ds.lista.length}. Ya habéis quitado <b className="num text-tinta">{eurR(ds.pagado)}</b> y quedan <b className="num text-[#c62828]">{eurR(ds.queda)}</b>.</p>
+      </div>
+
+      <Plegable id="d-movs" titulo="Últimos pagos de deudas" resumen={todos.length ? `El último: ${eur(todos[0].importe)}` : 'Todavía ninguno'}>
+        {todos.length ? todos.slice(0, 30).map((m) => <FilaMov key={m.id} d={d} ui={ui} m={m} conFecha />) : <div className="pb-1.5 pt-1 text-sm text-apagado">Todavía no habéis apuntado pagos.</div>}
+      </Plegable>
+      <button className="btn-claro" onClick={() => ui.hoja(<HojaDeuda d={d} ui={ui} />)}><Plus size={20} />Añadir otra deuda</button>
       <p className="nota px-1">Toca una deuda para apuntar lo que habéis pagado: se resta de la deuda y del saldo. Los préstamos con cuota fija bajan solos cada vez que marcáis sus cuotas como pagadas en Presupuesto.</p>
     </div>
   )
+}
+
+function Dato({ k, v, n }: { k: string; v: string; n: string }) {
+  return <div className="rounded-[14px] bg-[#fdecea] px-3 py-2.5"><div className="text-xs font-semibold text-tinta2">{k}</div><b className="num mt-0.5 block text-[20px] font-extrabold tracking-tight text-[#c62828]">{v}</b><div className="text-[11.5px] leading-snug text-tinta2">{n}</div></div>
 }
 
 function HojaDeuda({ d, ui, deuda }: Props & { deuda?: Deuda }) {

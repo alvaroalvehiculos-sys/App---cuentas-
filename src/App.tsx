@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChartPie, CreditCard, Flag, House, List, PiggyBank, Plus } from 'lucide-react'
+import { ChartPie, CreditCard, Flag, House, List, PiggyBank, Plus, TrendingDown } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import HojaMov from './components/HojaMov'
@@ -29,13 +29,15 @@ const GASTOS: Vista[] = ['movimientos', 'presupuesto', 'resumen']
 const ABAJO: { id: Vista; texto: string; icono: typeof House; de: Vista[] }[] = [
   { id: 'inicio', texto: 'Inicio', icono: House, de: ['inicio', 'ajustes'] },
   { id: 'ahorro', texto: 'Ahorro', icono: PiggyBank, de: ['ahorro'] },
+  { id: 'deudas', texto: 'Deudas', icono: TrendingDown, de: ['deudas'] },
   { id: 'movimientos', texto: 'Gastos', icono: List, de: GASTOS },
-  { id: 'plan', texto: 'Plan', icono: Flag, de: ['plan', 'deudas'] },
+  { id: 'plan', texto: 'Plan', icono: Flag, de: ['plan'] },
 ]
 /** Orden de las páginas al deslizar de lado */
 const BARRA: { id: Vista; texto: string; icono: typeof House }[] = [
   { id: 'inicio', texto: 'Inicio', icono: House },
   { id: 'ahorro', texto: 'Ahorro', icono: PiggyBank },
+  { id: 'deudas', texto: 'Deudas', icono: TrendingDown },
   { id: 'movimientos', texto: 'Movimientos', icono: List },
   { id: 'presupuesto', texto: 'Presupuesto', icono: CreditCard },
   { id: 'resumen', texto: 'Resumen', icono: ChartPie },
@@ -224,11 +226,11 @@ export default function App() {
         </div>
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-linea bg-white/95 px-2.5 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur" aria-label="Secciones">
-        <div className="mx-auto grid max-w-[560px] grid-cols-4">
+        <div className="mx-auto grid max-w-[560px] grid-cols-5">
           {ABAJO.map((b) => {
             const on = b.de.includes(vista)
             return (
-              <button key={b.id} aria-current={on ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 py-1.5 text-[11px] font-semibold ${on ? 'text-tinta' : 'text-apagado'}`} onClick={() => { if (b.id !== 'inicio') setMesVista(mesDe(hoy)); ui.ir(b.id === 'movimientos' ? enGastos : b.id) }}>
+              <button key={b.id} aria-current={on ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 py-1.5 text-[11px] font-semibold ${on ? (b.id === 'deudas' ? 'text-[#c62828]' : 'text-tinta') : 'text-apagado'}`} onClick={() => { if (b.id !== 'inicio') setMesVista(mesDe(hoy)); ui.ir(b.id === 'movimientos' ? enGastos : b.id) }}>
                 <b.icono size={22} />
                 {b.texto}
               </button>
