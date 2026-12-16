@@ -177,7 +177,7 @@ export function HojaDetalle({ d, ui, m }: Props & { m: Mov }) {
  * Hoja de información de un grupo de movimientos (una categoría, lo que entró, lo que salió, lo de una persona…):
  * el total del mes, cómo ha ido mes a mes y la lista. Se abre encima, así al cerrarla se sigue donde se estaba.
  */
-export function HojaLista({ d, ui, titulo, filtro, mes, porCategoria }: Props & { titulo: string; filtro: (m: Mov) => boolean; mes: string; porCategoria?: boolean }) {
+export function HojaLista({ d, ui, titulo, filtro, mes, porCategoria, nota, accion }: Props & { titulo: string; filtro: (m: Mov) => boolean; mes: string; porCategoria?: boolean; /** Una línea más bajo el total (por ejemplo, lo previsto) */ nota?: React.ReactNode; /** Lápiz arriba a la izquierda */ accion?: () => void }) {
   const [largo, setLargo] = useState(false)
   const [todos, setTodos] = useState(false)
   const suyos = d.movs.filter(filtro)
@@ -195,7 +195,7 @@ export function HojaLista({ d, ui, titulo, filtro, mes, porCategoria }: Props & 
   const maxCat = Math.max(1, ...listaCats.map((x) => x.v))
   const lista = todos ? delMesSuyo : delMesSuyo.slice(0, 15)
   return (
-    <Hoja titulo={titulo} onCerrar={ui.cerrar} alta>
+    <Hoja titulo={titulo} onCerrar={ui.cerrar} alta accion={accion && <button className="grid h-[38px] w-[38px] place-items-center rounded-xl bg-white" onClick={accion} aria-label="Editar" data-editar><Pencil size={18} /></button>}>
       <div className="flex flex-col gap-3" data-hoja-lista>
         <div className="rounded-[18px] bg-white px-4 py-3.5" data-lista-total>
           <div className="text-xs font-semibold text-apagado">{cap(mesLargo(mes))}</div>
@@ -204,6 +204,7 @@ export function HojaLista({ d, ui, titulo, filtro, mes, porCategoria }: Props & 
             {delMesSuyo.length === 0 ? 'Nada apuntado este mes.' : delMesSuyo.length === 1 ? 'Un solo movimiento.' : `${delMesSuyo.length} movimientos.`}
             {conDatos.length > 1 && Math.abs(media) > 0 && <> {Math.abs(t) > Math.abs(media) * 1.05 ? `${eurR(Math.abs(t) - Math.abs(media))} más que` : Math.abs(t) < Math.abs(media) * 0.95 ? `${eurR(Math.abs(media) - Math.abs(t))} menos que` : 'Más o menos como'} un mes normal ({eurR(Math.abs(media))}).</>}
           </div>
+          {nota && <div className="mt-2 border-t border-linea pt-2 text-[13px] leading-snug text-tinta2" data-lista-nota>{nota}</div>}
         </div>
 
         {listaCats.length > 1 && (

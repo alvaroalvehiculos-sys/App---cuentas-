@@ -1,6 +1,6 @@
 import { Check, ChevronDown, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { BarraMes, Cabecera, Etiqueta, Hecho, Pildora, TituloTarjeta } from '../components/filas'
+import { BarraMes, Cabecera, Etiqueta, Hecho, HojaLista, Pildora, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, HojaForm, IconoCat, Vacio, type Valores } from '../components/ui'
 import { quienUltimo, type Props } from '../ctx'
 import { cambiarConfig, guardarMov, nuevoId } from '../db'
@@ -188,6 +188,17 @@ export default function Presupuesto({ d, ui }: Props) {
         onCerrar={ui.cerrar}
       />,
     )
+  type FilaFijo = (typeof fx.filas)[number]
+  // El dibujo: apuntar un pago o cambiar el gasto fijo. Uno ya pagado del todo solo se puede cambiar
+  const editarFijo = (r: FilaFijo) => (r.hecho && !r.i.multi ? hojaFijo(r.i) : hojaPagarFijo(r.i, r.falta))
+  // El nombre: lo pagado ese mes y cómo ha ido los anteriores
+  const infoFijo = (r: FilaFijo) =>
+    ui.hoja(
+      <HojaLista
+        d={d} ui={ui} titulo={r.i.n} mes={k} filtro={(m) => m.tipo === 'gasto' && m.fijo === r.i.id} accion={() => editarFijo(r)}
+        nota={<>Previsto al mes: <b className="text-tinta">{eur(r.i.a)}</b>. {r.hecho ? (r.pagado > r.i.a + 0.009 ? `Se han pagado ${eur(r.pagado - r.i.a)} de más.` : 'Pagado.') : r.pagado > 0 ? <>Faltan <b className="text-aviso">{eur(r.falta)}</b>.</> : 'Aún sin pagar este mes.'}</>}
+      />,
+    )
   const [verPagados, setVerPagados] = useState(false)
   const pendientes = fx.filas.filter((r) => !r.hecho).sort((a, b) => b.i.a - a.i.a)
   const pagados = fx.filas.filter((r) => r.hecho).sort((a, b) => b.i.a - a.i.a)
@@ -269,8 +280,8 @@ export default function Presupuesto({ d, ui }: Props) {
           </button>
         )}
         {[...pendientes, ...(verPagados || !pendientes.length ? pagados : [])].map((r) => (
-          <div key={r.i.id} className="flex cursor-pointer items-center gap-2.5 border-linea py-2 [&+&]:border-t" onClick={() => (r.m ? ui.mov(r.m) : hojaPagarFijo(r.i, r.falta))}>
-            <IconoCat cfg={cfg} cat={r.i.cat} t={36} />
+          <div key={r.i.id} className="flex cursor-pointer items-center gap-2.5 border-linea py-2 [&+&]:border-t" onClick={() => infoFijo(r)} data-fila-fijo>
+            <button className="flex-none rounded-[12px] active:opacity-60" onClick={(e) => { e.stopPropagation(); editarFijo(r) }} aria-label={'Editar o apuntar: ' + r.i.n} data-icono-fijo><IconoCat cfg={cfg} cat={r.i.cat} t={36} /></button>
             <div className="min-w-0 flex-1">
               <div className={`truncate text-[15px] font-semibold ${r.hecho ? 'text-apagado' : ''}`}>{r.i.n}</div>
               <div className="truncate text-xs text-apagado">
