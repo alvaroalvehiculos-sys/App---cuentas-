@@ -333,7 +333,7 @@ export default function Presupuesto({ d, ui }: Props) {
             {r.hecho
               ? <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-sube text-white" aria-label="Pagado"><Check size={20} strokeWidth={3} /></span>
               : r.i.multi
-                ? <button className="grid h-10 w-10 flex-none place-items-center rounded-full border-2 border-[#c4d0d4] bg-white text-tinta2 active:bg-sube active:text-white" aria-label={'Apuntar un pago: ' + r.i.n} onClick={(e) => { e.stopPropagation(); if (r.i.parte) void pagarFijo(r.i, r.i.parte, false); else hojaPagarFijo(r.i, r.falta) }}><Plus size={20} strokeWidth={3} /></button>
+                ? <button className="grid h-10 w-10 flex-none place-items-center rounded-full border-2 border-[#c4d0d4] bg-white text-tinta2 active:bg-sube active:text-white" aria-label={'Apuntar un pago: ' + r.i.n} onClick={(e) => { e.stopPropagation(); hojaPagarFijo(r.i, r.falta) }}><Plus size={20} strokeWidth={3} /></button>
                 : <button className="grid h-10 w-10 flex-none place-items-center rounded-full border-2 border-[#c4d0d4] bg-white text-[#c4d0d4] active:bg-sube active:text-white" aria-label={'Marcar pagado: ' + r.i.n} onClick={(e) => { e.stopPropagation(); void pagarFijo(r.i, r.i.a, false) }}><Check size={20} strokeWidth={3} /></button>}
           </div>
         ))}
