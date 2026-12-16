@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Props } from '../ctx'
-import { quitarMovs } from '../db'
+import { cambiarConfig, quitarMovs } from '../db'
 import { eur, eurR, fechaCorta } from '../lib/fmt'
 import { revisar } from '../lib/revisar'
 import type { Mov } from '../types'
@@ -36,6 +36,14 @@ export default function HojaRevisar({ d, ui }: Props) {
       <p className="mt-1 text-[13px] leading-snug text-tinta2">{sub}</p>
     </div>
   )
+  const [olvidado, setOlvidado] = useState(false)
+  const reglas = olvidado ? 0 : Object.keys(d.cfg.reglasBanco ?? {}).length
+  const olvidar = async () => {
+    if (seguro !== 'reglas') return setSeguro('reglas')
+    await cambiarConfig({ reglasBanco: {} })
+    setOlvidado(true); setSeguro('')
+    avisar('Olvidado: la próxima vez preguntará de nuevo')
+  }
   const hora = (iso: string) => new Date(iso).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   const nada = !r.repetidos.length && !r.movidos.length && !r.sueltos.length
 
@@ -93,6 +101,12 @@ export default function HojaRevisar({ d, ui }: Props) {
             </div>
           ))}
         </div>
+        {reglas > 0 && (
+          <div className={caja} data-rev-reglas>
+            {titulo('Lo que la app aprendió de los extractos', true, `Recuerda dónde pusisteis ${reglas} comercios para no volver a preguntar. Si entonces elegisteis mal (por ejemplo, una transferencia como gasto), lo repetirá. Podéis hacer que lo olvide; no borra ningún movimiento.`)}
+            <button className={`mt-2 w-full rounded-[12px] py-2.5 text-[13.5px] font-semibold ${seguro === 'reglas' ? 'bg-baja text-white' : 'bg-baja/10 text-baja'}`} onClick={olvidar} data-olvidar>{seguro === 'reglas' ? 'Toca otra vez para confirmar' : 'Olvidar lo aprendido'}</button>
+          </div>
+        )}
       </div>
     </Hoja>
   )
