@@ -24,6 +24,9 @@ export default function Presupuesto({ d, ui }: Props) {
   const fx = estadoFijos(cfg, movs, k)
   const pres = presupuestos(cfg, movs, k).filter((x) => x.b > 0 || x.sp > 0).sort((a, b) => Number(b.b > 0) - Number(a.b > 0) || b.p - a.p || b.sp - a.sp)
   const gastado = suma(delMes(movs, k), 'gasto')
+  const ingresado = suma(delMes(movs, k), 'ingreso')
+  // Lo cobrado que no corresponde a ningún ingreso previsto (un Bizum, una devolución…)
+  const otrosIng = Math.max(0, ingresado - ing.filas.reduce((a, r) => a + r.cobrado, 0))
   const previsto = fx.total + pres.reduce((a, x) => a + x.b, 0)
   const tp = previsto ? gastado / previsto : 0
   const fecha = fechaDePago(k, ui.hoy)
@@ -187,14 +190,26 @@ export default function Presupuesto({ d, ui }: Props) {
     <div className="flex flex-col gap-3.5">
       <Cabecera sobre="Lo previsto frente a lo gastado" titulo="Presupuesto" />
       <BarraMes ui={ui} />
-      <div className="tarjeta">
+      <div className="tarjeta" data-total-mes>
         <TituloTarjeta derecha={<Pildora tono={tp > 1.005 ? 'mal' : 'bien'}>{Math.round(tp * 100)}% gastado</Pildora>}>Total del mes</TituloTarjeta>
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="num text-[28px] font-extrabold tracking-tight">{eurS(gastado)}</div>
-          <div className="num text-sm font-semibold text-apagado">de {eurR(previsto)}</div>
+        <div data-total-ingresado>
+          <div className="flex items-baseline justify-between gap-2">
+            <div><div className="text-xs font-semibold text-apagado">Ingresado</div><div className="num text-[26px] font-extrabold leading-tight tracking-tight text-sube">{eurS(ingresado)}</div></div>
+            <div className="num text-sm font-semibold text-apagado">de {eurR(ing.total)} previstos</div>
+          </div>
+          <div className="mt-1.5"><Barra p={ing.total ? ingresado / ing.total : ingresado ? 1 : 0} color="#0f9f77" alto={10} /></div>
         </div>
-        <div className="mt-2.5"><Barra p={tp} color={tp > 1.005 ? '#e0533d' : '#0f9f77'} alto={10} /></div>
-        <div className="nota pt-2">{previsto - gastado >= 0 ? `Quedan ${eurR(previsto - gastado)} del presupuesto de ${mesNombre(k)}.` : `Este mes vais ${eurR(gastado - previsto)} por encima de lo previsto.`}</div>
+        <div className="mt-3.5" data-total-gastado>
+          <div className="flex items-baseline justify-between gap-2">
+            <div><div className="text-xs font-semibold text-apagado">Gastado</div><div className={`num text-[26px] font-extrabold leading-tight tracking-tight ${tp > 1.005 ? 'text-baja' : ''}`}>{eurS(gastado)}</div></div>
+            <div className="num text-sm font-semibold text-apagado">de {eurR(previsto)} previstos</div>
+          </div>
+          <div className="mt-1.5"><Barra p={tp} color="#e0533d" alto={10} /></div>
+        </div>
+        <div className="nota pt-2.5">
+          {ingresado - gastado >= 0 ? `Ha entrado ${eurR(ingresado - gastado)} más de lo gastado.` : `Se ha gastado ${eurR(gastado - ingresado)} más de lo que ha entrado.`}{' '}
+          {previsto - gastado >= 0 ? `Quedan ${eurR(previsto - gastado)} del presupuesto de ${mesNombre(k)}.` : `Vais ${eurR(gastado - previsto)} por encima del presupuesto.`}
+        </div>
       </div>
 
       <div className="tarjeta" data-ingresos>
@@ -215,6 +230,14 @@ export default function Presupuesto({ d, ui }: Props) {
             </div>
           )
         })}
+        {ing.filas.length > 0 && (
+          <div className="mt-1 rounded-[14px] bg-[#f2f5f6] px-3.5 py-3" data-suma-ingresos>
+            <div className="flex items-baseline justify-between gap-2"><b className="text-[15px]">Total cobrado</b><b className="num text-[19px] font-extrabold text-sube">{eur(ingresado)}</b></div>
+            <div className="mt-1.5 flex justify-between gap-2 text-[13px] text-tinta2"><span>Previsto para {mesNombre(k)}</span><b className="num text-tinta">{eur(ing.total)}</b></div>
+            {otrosIng > 0.005 && <div className="mt-0.5 flex justify-between gap-2 text-[13px] text-tinta2"><span>De eso, fuera de lo previsto</span><b className="num text-tinta">{eur(otrosIng)}</b></div>}
+            {(() => { const f = ing.total - (ingresado - otrosIng); return <div className="mt-0.5 flex justify-between gap-2 text-[13px] text-tinta2"><span>{f > 0.005 ? 'Falta por entrar' : f < -0.005 ? 'Ha entrado de más' : 'Todo lo previsto ha entrado'}</span>{Math.abs(f) > 0.005 && <b className={`num ${f > 0 ? 'text-aviso' : 'text-sube'}`}>{eur(Math.abs(f))}</b>}</div> })()}
+          </div>
+        )}
         <button className="btn-gris mt-2 !min-h-11" onClick={() => hojaIngreso()}><Plus size={18} />Añadir ingreso previsto</button>
       </div>
 
