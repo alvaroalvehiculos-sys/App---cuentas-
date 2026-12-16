@@ -1,9 +1,10 @@
 import { CalendarPlus, Check, ChevronDown, Pencil, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { BarraMes, Cabecera, Etiqueta, Hecho, HojaLista, Pildora, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, Hoja, HojaForm, IconoCat, Vacio, type Valores } from '../components/ui'
 import { quienUltimo, type Props } from '../ctx'
-import { cambiarConfig, guardarMov, nuevoId } from '../db'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { cambiarConfig, db, guardarMov, nuevoId } from '../db'
 import { delMes, estadoFijos, estadoIngresos, fechaDePago, presuDe, presupuestos, previstoEn, suma, tono } from '../lib/calc'
 import { aTexto, cap, eur, eurR, eurS, fechaCorta, mesNombre, moverMes, parseImporte, r2 } from '../lib/fmt'
 import { mediaCategoria } from '../lib/vista'
@@ -49,8 +50,8 @@ export default function Presupuesto({ d, ui }: Props) {
         intro={i.multi
           ? <>{cuando !== fecha && <b className="text-tinta">Contará para {mesNombre(cuando.slice(0, 7))}. </b>}{i.sub || i.cat}. Unos {eur(i.a)} al mes, en varios pagos{i.parte ? ' de ' + eur(i.parte) : ''}.{' '}
               {(() => {
-                const ya = delMes(movs, k).filter((m) => m.tipo === 'gasto' && m.fijo === i.id)
-                return ya.length ? <>Ya apuntado en {mesNombre(k)}: <b className="text-tinta">{ya.map((m) => `${m.concepto.includes(' · ') ? m.concepto.split(' · ').slice(1).join(' · ') : fechaCorta(m.fechaReal ?? m.fecha)} ${eur(m.importe)}`).join(', ')}</b>. </> : null
+                const ya = delMes(movs, cuando.slice(0, 7)).filter((m) => m.tipo === 'gasto' && m.fijo === i.id)
+                return ya.length ? <>Ya apuntado en {mesNombre(cuando.slice(0, 7))}: <b className="text-tinta">{ya.map((m) => `${m.concepto.includes(' · ') ? m.concepto.split(' · ').slice(1).join(' · ') : fechaCorta(m.fechaReal ?? m.fecha)} ${eur(m.importe)}`).join(', ')}</b>. </> : null
               })()}
               {falta > 0 ? `Quedan ${eur(falta)} de lo previsto.` : `Ya se ha llegado a lo previsto; lo que apuntes de más también cuenta.`}</>
           : <>{cuando !== fecha && <b className="text-tinta">Contará para {mesNombre(cuando.slice(0, 7))}. </b>}{i.sub || i.cat}. Gasto fijo de {eur(i.a)} al mes.</>}
@@ -60,7 +61,7 @@ export default function Presupuesto({ d, ui }: Props) {
           ...(i.multi ? [] : [{ k: 'siempre', etiqueta: 'Usar este importe todos los meses', tipo: 'check' as const }]),
           { k: 'ya', etiqueta: 'Ya estaba pagado antes de empezar (no cambia el saldo)', tipo: 'check' },
         ]}
-        inicial={{ a: i.multi ? aTexto(i.parte) : aTexto(i.a), siempre: false, ya: false, q: '' }}
+        inicial={{ a: cuando !== fecha ? aTexto(i.multi ? i.parte ?? (falta > 0 ? r2(falta) : undefined) : i.a) : i.multi ? aTexto(i.parte) : aTexto(i.a), siempre: false, ya: false, q: '' }}
         textoGuardar="Apuntar pago"
         onGuardar={async (v) => {
           const a = parseImporte(v.a)
@@ -70,7 +71,7 @@ export default function Presupuesto({ d, ui }: Props) {
         }}
         secundario={{ texto: `Cambiar los ${eur(i.a)} previstos, o quitarlo`, accion: () => hojaFijo(i) }}
         lapiz={() => hojaFijo(i)}
-        onCerrar={ui.cerrar}
+        onCerrar={cuando === fecha ? ui.cerrar : abrirSiguiente}
       />,
     )
   const hojaFijo = (i?: Fijo) =>
@@ -218,6 +219,11 @@ export default function Presupuesto({ d, ui }: Props) {
         nota={x.b > 0 ? <>Presupuesto: <b className="text-tinta">{eurR(x.b)}</b>. {x.b - x.sp >= 0 ? <>Quedan <b className="text-sube">{eurR(x.b - x.sp)}</b>.</> : <>Os habéis pasado <b className="text-baja">{eurR(x.sp - x.b)}</b>.</>}</> : 'Sin presupuesto puesto. Toca el lápiz para ponerle un límite.'}
       />,
     )
+  // Siempre la versión más reciente (con los últimos movimientos), aunque la hoja se abriera antes
+  const pagarRef = useRef(hojaPagarFijo)
+  pagarRef.current = hojaPagarFijo
+  // La lista de gastos del mes que viene; al apuntar uno se vuelve a ella para seguir con el siguiente
+  const abrirSiguiente = () => ui.hoja(<HojaSiguiente key={Date.now()} d={d} ui={ui} mes={sig} abrir={(i, falta) => pagarRef.current(i, falta, sig + '-01')} />)
   type FilaFijo = (typeof fx.filas)[number]
   // El dibujo: apuntar un pago o cambiar el gasto fijo. Uno ya pagado del todo solo se puede cambiar
   const editarFijo = (r: FilaFijo) => (r.hecho && !r.i.multi ? hojaFijo(r.i) : hojaPagarFijo(r.i, r.falta))
@@ -332,7 +338,7 @@ export default function Presupuesto({ d, ui }: Props) {
           </div>
         ))}
         <button className="btn-gris mt-2 !min-h-11" onClick={() => hojaFijo()}><Plus size={18} />Añadir gasto fijo</button>
-        {k === ui.hoy.slice(0, 7) && fx.filas.length > 0 && <button className="btn-gris mt-2 !min-h-11" onClick={() => ui.hoja(<HojaSiguiente d={d} ui={ui} mes={sig} pagar={(i, a) => pagarFijo(i, a, false, '', sig + '-01')} abrir={(i, falta) => hojaPagarFijo(i, falta, sig + '-01')} />)} data-mes-siguiente><CalendarPlus size={18} />Pagar ya un gasto de {mesNombre(sig)}</button>}
+        {k === ui.hoy.slice(0, 7) && fx.filas.length > 0 && <button className="btn-gris mt-2 !min-h-11" onClick={abrirSiguiente} data-mes-siguiente><CalendarPlus size={18} />Pagar ya un gasto de {mesNombre(sig)}</button>}
       </div>
 
       <div className="tarjeta" data-diaadia>
@@ -368,32 +374,29 @@ function BotonFila(p: { children: React.ReactNode; verde?: boolean; onClick?: (e
 }
 
 /** Pagar hoy un gasto fijo que es del mes siguiente: se apunta con fecha del día 1 de ese mes y baja el saldo ya */
-function HojaSiguiente({ d, ui, mes, pagar, abrir }: Props & { mes: string; pagar: (i: Fijo, importe: number) => Promise<void>; abrir: (i: Fijo, falta: number) => void }) {
-  // La hoja recibe los datos de cuando se abrió: lo que se paga aquí se apunta a mano
-  const [hechos, setHechos] = useState<Record<string, number>>({})
-  const filas = estadoFijos(d.cfg, d.movs, mes).filas.sort((a, b) => Number(a.hecho) - Number(b.hecho) || b.i.a - a.i.a)
+function HojaSiguiente({ d, ui, mes, abrir }: Props & { mes: string; abrir: (i: Fijo, falta: number) => void }) {
+  // Lee los movimientos en vivo: al volver de apuntar uno, ya sale marcado
+  const vivos = useLiveQuery(() => db.movs.toArray(), [])
+  const movs = vivos ? vivos.filter((m) => !m.borrado && m.tipo !== 'traspaso') : d.movs
+  const filas = estadoFijos(d.cfg, movs, mes).filas.sort((a, b) => Number(a.hecho) - Number(b.hecho) || b.i.a - a.i.a)
   return (
     <Hoja titulo={`Gastos de ${mesNombre(mes)}`} onCerrar={ui.cerrar} alta>
       <div className="flex flex-col gap-3" data-hoja-siguiente>
-        <p className="nota">Para lo que os cobran a final de mes pero es del mes que viene. Toca el <b>círculo</b> y queda pagado con fecha <b>1 de {mesNombre(mes)}</b>: cuenta para {mesNombre(mes)} y no para este mes. El saldo baja ya, porque el dinero ya ha salido. Si el importe es otro, toca el nombre.</p>
+        <p className="nota">Para lo que os cobran a final de mes pero es del mes que viene. Toca uno, escribe lo que has pagado y queda con fecha <b>1 de {mesNombre(mes)}</b>: cuenta para {mesNombre(mes)} y no para este mes. El saldo baja ya, porque el dinero ya ha salido.</p>
         <div className="rounded-[18px] bg-white px-3.5 py-1">
-          {filas.map((r) => {
-            const pagado = r.pagado + (hechos[r.i.id] ?? 0), hecho = r.hecho || (!r.i.multi && pagado > 0) || (r.i.multi && pagado >= r.i.a)
-            const importe = r.i.multi ? r.i.parte ?? Math.max(0, r.i.a - pagado) : r.i.a
-            return (
-              <div key={r.i.id} className="flex items-center gap-2.5 border-linea py-2.5 [&+&]:border-t" data-fila-siguiente>
-                <IconoCat cfg={d.cfg} cat={r.i.cat} t={36} />
-                <button className="min-w-0 flex-1 text-left" onClick={() => !hecho && abrir(r.i, Math.max(0, r.i.a - pagado))} disabled={hecho}>
-                  <div className={`truncate text-[15px] font-semibold ${hecho ? 'text-apagado' : ''}`}>{r.i.n}</div>
-                  <div className="truncate text-xs text-apagado">{hecho ? `Ya pagado para ${mesNombre(mes)}` : pagado > 0 ? `Pagado ${eur(pagado)} de ${eur(r.i.a)}` : r.i.sub || r.i.cat}</div>
-                </button>
-                <div className={`num flex-none whitespace-nowrap text-[15px] font-bold ${hecho ? 'text-apagado' : ''}`}>{eur(r.i.a)}</div>
-                {hecho
-                  ? <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-sube text-white" aria-label="Pagado"><Check size={20} strokeWidth={3} /></span>
-                  : <button className="grid h-10 w-10 flex-none place-items-center rounded-full border-2 border-[#c4d0d4] bg-white text-[#c4d0d4] active:bg-sube active:text-white" aria-label={'Marcar pagado para el mes siguiente: ' + r.i.n} onClick={async () => { if (!(importe > 0)) return abrir(r.i, 0); await pagar(r.i, importe); setHechos((h) => ({ ...h, [r.i.id]: (h[r.i.id] ?? 0) + importe })) }}><Check size={20} strokeWidth={3} /></button>}
-              </div>
-            )
-          })}
+          {filas.map((r) => (
+            <button key={r.i.id} className="flex w-full items-center gap-2.5 border-linea py-2.5 text-left [&+&]:border-t" onClick={() => abrir(r.i, r.hecho ? 0 : r.falta)} data-fila-siguiente={r.hecho ? 'hecho' : r.pagado > 0 ? 'medias' : 'nada'}>
+              <IconoCat cfg={d.cfg} cat={r.i.cat} t={36} />
+              <span className="min-w-0 flex-1">
+                <span className={`block truncate text-[15px] font-semibold ${r.hecho ? 'text-apagado' : ''}`}>{r.i.n}</span>
+                <span className={`block truncate text-xs ${r.pagado > 0 && !r.hecho ? 'font-semibold text-aviso' : 'text-apagado'}`}>{r.hecho ? `Ya pagado para ${mesNombre(mes)}${Math.abs(r.pagado - r.i.a) > 0.009 ? ' · ' + eur(r.pagado) : ''}` : r.pagado > 0 ? `Pagado ${eur(r.pagado)} de ${eur(r.i.a)} · faltan ${eur(r.falta)}` : r.i.sub || r.i.cat}</span>
+              </span>
+              <span className={`num flex-none whitespace-nowrap text-[15px] font-bold ${r.hecho ? 'text-apagado' : ''}`}>{eur(r.i.a)}</span>
+              {r.hecho
+                ? <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-sube text-white" aria-label="Pagado"><Check size={20} strokeWidth={3} /></span>
+                : <span className={`grid h-10 w-10 flex-none place-items-center rounded-full border-2 bg-white ${r.pagado > 0 ? 'border-aviso text-aviso' : 'border-[#c4d0d4] text-[#c4d0d4]'}`}>{r.pagado > 0 ? <Plus size={20} strokeWidth={3} /> : <Check size={20} strokeWidth={3} />}</span>}
+            </button>
+          ))}
         </div>
       </div>
     </Hoja>
