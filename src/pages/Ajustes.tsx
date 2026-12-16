@@ -4,6 +4,7 @@ import { Cabecera, TituloTarjeta } from '../components/filas'
 import { EstadoNube, FormNube } from '../components/Nube'
 import { avisar, Hoja, HojaForm, Icono, ICONOS } from '../components/ui'
 import HojaExtracto from '../components/HojaExtracto'
+import HojaRevisar from '../components/HojaRevisar'
 import type { Props } from '../ctx'
 import { cambiarConfig, db, exportar, importarArchivo, nuevoId, traerMovs } from '../db'
 import { hayPin, pinCorrecto, ponerPin, quitarPin } from '../lib/seguro'
@@ -163,6 +164,7 @@ export default function Ajustes({ d, ui }: Props) {
         <p className="nota -mt-2">Cuando cambie el plan o queráis cuadrar con el banco. No borra nada de lo apuntado.</p>
         <button className="btn-verde" onClick={() => ui.hoja(<HojaSaldos d={d} ui={ui} />)}>Poner el dinero de cada cuenta</button>
         <button className="btn-oscuro" onClick={() => ui.hoja(<HojaExtracto d={d} ui={ui} />)} data-extracto>Leer extracto del banco</button>
+        <button className="btn-oscuro" onClick={() => ui.hoja(<HojaRevisar d={d} ui={ui} />)} data-revisar-abrir>Revisar los datos (¿hay algo raro?)</button>
         <button className="btn-oscuro" onClick={() => ui.hoja(<HojaPlan d={d} ui={ui} />)}>Cargar un plan nuevo</button>
       </div>
 

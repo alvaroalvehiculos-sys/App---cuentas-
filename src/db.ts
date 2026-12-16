@@ -182,3 +182,11 @@ export async function traerMovs(nuevos: Omit<Mov, 'id' | 'mod'>[]) {
   await db.movs.bulkPut(lista)
   apuntarPaso(`los ${lista.length} movimientos traídos`, async () => { await db.movs.bulkPut(lista.map((m) => ({ ...m, borrado: true, mod: Date.now() }))) })
 }
+
+/** Quita varios movimientos de una vez (por ejemplo, una carga entera); se deshace con un toque */
+export async function quitarMovs(ids: string[], que: string) {
+  const antes = (await db.movs.bulkGet(ids)).filter((m): m is Mov => !!m && !m.borrado)
+  if (!antes.length) return
+  await db.movs.bulkPut(antes.map((m) => ({ ...m, borrado: true, mod: Date.now() })))
+  apuntarPaso(que, async () => { await db.movs.bulkPut(antes.map((m) => ({ ...m, borrado: undefined, mod: Date.now() }))) })
+}
