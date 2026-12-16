@@ -71,6 +71,19 @@ describe('fijos e ingresos previstos', () => {
     expect(e.pend).toBe(0)
     expect(estadoFijos(cfg(), [], '2030-02').total).toBe(730)
   })
+  it('una nómina cobrada a medias no cuenta como cobrada hasta que entra el resto', () => {
+    const c = cfg()
+    const n1 = c.ingresos.find((x) => x.id === 'n1')!
+    const parte = mov({ tipo: 'ingreso', categoria: n1.cat, importe: n1.a - 800, prev: 'n1', quien: n1.quien ?? '' })
+    let f = estadoIngresos(c, [parte], '2030-03').filas.find((x) => x.i.id === 'n1')!
+    expect([f.hecho, f.parcial, f.cobrado]).toEqual([false, true, n1.a - 800])
+    f = estadoIngresos(c, [parte, mov({ tipo: 'ingreso', categoria: n1.cat, importe: 800, prev: 'n1' })], '2030-03').filas.find((x) => x.i.id === 'n1')!
+    expect([f.hecho, f.parcial, f.cobrado]).toEqual([true, false, n1.a])
+    // «Este mes no entra más»: lo previsto de ese mes pasa a ser lo cobrado
+    const fin = { ...c, ingresos: c.ingresos.map((x) => (x.id === 'n1' ? { ...x, porMes: { '2030-03': { a: n1.a - 800 } } } : x)) }
+    f = estadoIngresos(fin, [parte], '2030-03').filas.find((x) => x.i.id === 'n1')!
+    expect([f.hecho, f.parcial]).toEqual([true, false])
+  })
   it('empareja cada ingreso con su previsto', () => {
     const movs = [mov({ tipo: 'ingreso', categoria: 'Ayudas', importe: 1400 }), mov({ tipo: 'ingreso', categoria: 'Variable', importe: 120 }), mov({ tipo: 'ingreso', categoria: 'Nómina', importe: 1500, quien: 'Otro' })]
     const e = estadoIngresos(cfg(), movs, '2030-03')

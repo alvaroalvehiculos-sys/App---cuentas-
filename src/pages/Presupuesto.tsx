@@ -5,7 +5,7 @@ import { avisar, Barra, HojaForm, IconoCat, Vacio, type Valores } from '../compo
 import { quienUltimo, type Props } from '../ctx'
 import { cambiarConfig, guardarMov, nuevoId } from '../db'
 import { delMes, estadoFijos, estadoIngresos, fechaDePago, presuDe, presupuestos, suma, tono } from '../lib/calc'
-import { aTexto, eur, eurR, eurS, fechaCorta, mesNombre, parseImporte } from '../lib/fmt'
+import { aTexto, eur, eurR, eurS, fechaCorta, mesNombre, parseImporte, r2 } from '../lib/fmt'
 import { mediaCategoria } from '../lib/vista'
 import type { Categoria, Fijo, IngresoPrevisto } from '../types'
 
@@ -103,18 +103,25 @@ export default function Presupuesto({ d, ui }: Props) {
         onCerrar={ui.cerrar}
       />,
     )
-  const hojaCobrar = (i: IngresoPrevisto) =>
+  const hojaCobrar = (i: IngresoPrevisto, cobrado = 0) =>
     ui.hoja(
       <HojaForm
         titulo={i.n}
-        intro={i.sub}
+        intro={cobrado > 0 ? <>Ya ha entrado <b className="text-tinta">{eur(cobrado)}</b> de los {eur(i.a)} previstos. Faltan <b className="text-tinta">{eur(i.a - cobrado)}</b>. Apunta aquí el resto cuando entre. Si escribes menos, seguirá a medias.</> : <>{i.sub ? i.sub + '. ' : ''}Previsto: {eur(i.a)}. Si entra menos (un anticipo), escribe lo que ha entrado: quedará a medias hasta que apuntes el resto.</>}
         campos={[
-          { k: 'a', etiqueta: 'Importe que ha entrado (€)', tipo: 'importe' },
+          { k: 'a', etiqueta: cobrado > 0 ? 'Importe que entra ahora (€)' : 'Importe que ha entrado (€)', tipo: 'importe' },
           { k: 'ya', etiqueta: 'Ya estaba cobrado antes de empezar (no cambia el saldo)', tipo: 'check' },
+          ...(cobrado > 0 ? [{ k: 'fin', etiqueta: `Este mes no va a entrar más: darlo por cobrado con ${eur(cobrado)}`, tipo: 'check' as const }] : []),
         ]}
-        inicial={{ a: aTexto(i.a), ya: false }}
+        inicial={{ a: aTexto(r2(i.a - cobrado)), ya: false, fin: false }}
         textoGuardar="Apuntar cobro"
         onGuardar={async (v) => {
+          if (v.fin) {
+            // Solo este mes: lo previsto pasa a ser lo que entró
+            await cambiarConfig((c) => ({ ingresos: c.ingresos.map((x) => (x.id === i.id ? { ...x, porMes: { ...(x.porMes ?? {}), [k]: { a: cobrado, sub: i.sub } } } : x)) }))
+            avisar(i.n + ' dado por cobrado')
+            return
+          }
           const a = parseImporte(v.a)
           if (!(a > 0)) return 'Escribe el importe en euros.'
           await guardarMov({ fecha, tipo: 'ingreso', importe: a, categoria: i.cat, concepto: i.n, quien: i.quien || quienUltimo(d), pago: 'conjunta', prev: i.id, noSaldo: !!v.ya }, cfg)
@@ -218,20 +225,21 @@ export default function Presupuesto({ d, ui }: Props) {
         {!ing.filas.length && <Vacio>Apuntad aquí lo que entra cada mes (nóminas, ayudas…) para marcarlo como cobrado con un toque.</Vacio>}
         {ing.filas.map((r) => {
           const i = r.i, cero = i.a === 0
-          // A la derecha, en grande, lo que ha entrado de verdad; lo previsto solo manda mientras no se ha cobrado
-          const dif = r.m ? r.m.importe - i.a : 0
+          // A la derecha, en grande, lo que ha entrado de verdad. En verde y «Cobrado» solo cuando ha entrado entero
+          const dif = r.cobrado - i.a, pct = i.a ? Math.round((r.cobrado / i.a) * 100) : 0
           const cuando = r.m ? (r.m.noSaldo ? 'Ya estaba cobrado' : 'Cobrado el ' + fechaCorta(r.m.fecha)) : ''
           const sub = i.multi ? `De ${eur(i.a)} previstos · entran sueltos`
-            : r.m ? (Math.abs(dif) > 0.009 ? <>{cuando} · <b className={dif < 0 ? 'text-aviso' : 'text-sube'}>{eur(Math.abs(dif))} {dif < 0 ? 'menos' : 'más'}</b> de los {eurR(i.a)} previstos</> : cuando)
+            : r.parcial ? <><b className="text-aviso">{pct}% cobrado</b> · {eur(r.cobrado)} de {eurR(i.a)} · faltan {eur(i.a - r.cobrado)}</>
+            : r.m ? (dif > 0.009 ? <>{cuando} · <b className="text-sube">{eur(dif)} más</b> de los {eurR(i.a)} previstos</> : cuando)
             : i.sub || i.cat
-          const cifra = cero ? '0 €' : i.multi ? '+' + eurR(r.cobrado) : r.m ? '+' + (Math.abs(dif) > 0.009 ? eur(r.m.importe) : eurR(i.a)) : '+' + eurR(i.a)
+          const cifra = cero ? '0 €' : i.multi ? '+' + eurR(r.cobrado) : r.m ? '+' + (Math.abs(dif) > 0.009 ? eur(r.cobrado) : eurR(i.a)) : '+' + eurR(i.a)
           return (
-            <div key={i.id} className="flex cursor-pointer items-center gap-3 border-linea py-2.5 [&+&]:border-t" onClick={() => (r.m ? ui.mov(r.m) : i.multi ? ui.mov(null, { tipo: 'ingreso', cat: i.cat }) : hojaCobrar(i))}>
+            <div key={i.id} className="flex cursor-pointer items-center gap-3 border-linea py-2.5 [&+&]:border-t" onClick={() => (r.parcial ? hojaCobrar(i, r.cobrado) : r.m ? ui.mov(r.m) : i.multi ? ui.mov(null, { tipo: 'ingreso', cat: i.cat }) : hojaCobrar(i))} data-fila-ingreso={r.parcial ? 'parcial' : r.hecho ? 'hecho' : 'pendiente'}>
               <IconoCat cfg={cfg} cat={i.cat} />
-              <div className="min-w-0 flex-1"><div className={`truncate text-[15px] font-semibold ${r.hecho ? 'text-apagado' : ''}`}>{i.n}</div><div className="mt-0.5 text-xs leading-snug text-apagado">{sub}</div></div>
+              <div className="min-w-0 flex-1"><div className={`truncate text-[15px] font-semibold ${r.hecho ? 'text-apagado' : ''}`}>{i.n}</div><div className="mt-0.5 text-xs leading-snug text-apagado">{sub}</div>{r.parcial && <div className="mt-1.5"><Barra p={r.cobrado / i.a} color="#d9a20f" alto={6} /></div>}</div>
               <div className="flex flex-none flex-col items-end gap-1">
-                <div className={`num whitespace-nowrap text-[15px] font-bold ${r.hecho && !r.m && !i.multi ? 'text-apagado' : 'text-sube'}`} data-cifra-ingreso>{cifra}</div>
-                {i.multi ? (r.hecho ? <Hecho>Completo</Hecho> : <BotonFila verde>Apuntar</BotonFila>) : cero ? <Etiqueta>No entra</Etiqueta> : r.m ? <Hecho>Cobrado</Hecho> : <BotonFila verde>Marcar cobrado</BotonFila>}
+                <div className={`num whitespace-nowrap text-[15px] font-bold ${r.parcial ? 'text-aviso' : r.hecho && !r.m && !i.multi ? 'text-apagado' : 'text-sube'}`} data-cifra-ingreso>{cifra}</div>
+                {i.multi ? (r.hecho ? <Hecho>Completo</Hecho> : <BotonFila verde>Apuntar</BotonFila>) : cero ? <Etiqueta>No entra</Etiqueta> : r.parcial ? <BotonFila>Apuntar el resto</BotonFila> : r.m ? <Hecho>Cobrado</Hecho> : <BotonFila verde>Marcar cobrado</BotonFila>}
               </div>
             </div>
           )

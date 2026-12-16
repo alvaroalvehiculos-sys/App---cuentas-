@@ -133,9 +133,11 @@ export function estadoIngresos(cfg: Config, movs: Mov[], k: string) {
     const i = { ...def, a: x.a, sub: x.sub }
     if (i.multi) {
       const cobrado = ing.filter((m) => m.categoria === i.cat).reduce((a, m) => a + m.importe, 0)
-      return [{ i, cobrado, m: null as Mov | null, hecho: cobrado >= i.a }]
+      return [{ i, cobrado, m: null as Mov | null, ms: [] as Mov[], hecho: cobrado >= i.a, parcial: false }]
     }
-    let m = ing.find((y) => y.prev === i.id) ?? null
+    // Puede entrar en dos veces (un anticipo y luego el resto): cuentan todos los cobros apuntados a este ingreso
+    const suyos = ing.filter((y) => y.prev === i.id)
+    let m: Mov | null = suyos[0] ?? null
     if (!m) {
       const cand = ing.filter((y) => !y.prev && !usados.has(y.id) && y.categoria === i.cat && (!i.quien || y.quien === i.quien))
       // Si hay varios previstos en la misma categoría, el que más se parezca en importe
@@ -144,7 +146,11 @@ export function estadoIngresos(cfg: Config, movs: Mov[], k: string) {
       if (m && otros.some((o) => Math.abs(m!.importe - (previstoEn(o, k)?.a ?? 0)) < Math.abs(m!.importe - i.a) && (!o.quien || o.quien === m!.quien))) m = null
     }
     if (m) usados.add(m.id)
-    return [{ i, cobrado: m ? m.importe : 0, m, hecho: !!m || i.a === 0 }]
+    const ms = suyos.length ? suyos : m ? [m] : []
+    const cobrado = r2(ms.reduce((a, y) => a + y.importe, 0))
+    // Cobrado del todo solo si ha entrado lo previsto (se perdonan unos euros de diferencia)
+    const hecho = i.a === 0 || (ms.length > 0 && cobrado >= i.a * 0.98)
+    return [{ i, cobrado, m, ms, hecho, parcial: ms.length > 0 && !hecho }]
   })
   const total = filas.reduce((a, r) => a + r.i.a, 0)
   const pend = filas.reduce((a, r) => a + (r.hecho ? 0 : Math.max(0, r.i.a - r.cobrado)), 0)
