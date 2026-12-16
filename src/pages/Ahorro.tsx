@@ -27,9 +27,6 @@ export default function Ahorro({ d, ui }: Props) {
   const porMes = new Map<string, number>()
   for (const m of reales) porMes.set(mesDe(m.fecha), (porMes.get(mesDe(m.fecha)) ?? 0) + m.importe)
   const mejor = [...porMes.entries()].sort((x, y) => y[1] - x[1])[0]
-  const porQuien = new Map<string, number>()
-  for (const m of reales) porQuien.set(m.quien || 'Sin nombre', (porQuien.get(m.quien || 'Sin nombre') ?? 0) + m.importe)
-  const quienes = [...porQuien.entries()].sort((x, y) => y[1] - x[1])
   const vsMedia = a.media > 0 ? a.esteMes - a.media : null
   const ultimo = a.objetivos[a.objetivos.length - 1]
   const pTotal = ultimo ? Math.min(1, a.total / ultimo.o) : 0
@@ -136,17 +133,6 @@ export default function Ahorro({ d, ui }: Props) {
           <Dato k="Mejor mes" v={mejor ? eurR(mejor[1]) : '—'} n={mejor ? `${mesNombre(mejor[0])} de ${mejor[0].slice(0, 4)}` : 'Todavía ninguno'} />
         </div>
         <p className="mt-3 text-[14px] leading-snug text-tinta2">Desde que apuntáis habéis apartado <b className="num text-tinta">{eurR(siempre)}</b> en {reales.length === 1 ? '1 vez' : `${reales.length} veces`}.</p>
-        {quienes.length > 0 && siempre > 0 && (
-          <div className="mt-3 flex flex-col gap-2.5 border-t border-linea pt-3" data-ahorro-quien>
-            <div className="text-xs font-semibold text-apagado">Quién lo ha apartado</div>
-            {quienes.map(([q, v]) => (
-              <div key={q}>
-                <div className="flex items-baseline justify-between gap-2 text-sm"><b className="truncate">{q}</b><span className="num font-bold text-tinta2">{eurR(v)} · {Math.round((v / siempre) * 100)}%</span></div>
-                <div className="mt-1"><Barra p={v / siempre} color="#0f9f77" fondo="#e2efe9" alto={8} /></div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
       <Plegable id="a-movs" titulo="Últimas aportaciones" resumen={suyos.length ? `La última: ${eur(suyos[0].importe)}` : 'Todavía ninguna'}>
