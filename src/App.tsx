@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChartPie, CreditCard, Flag, House, List, Plus } from 'lucide-react'
+import { ChartPie, CreditCard, Flag, House, List, PiggyBank, Plus } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import HojaMov from './components/HojaMov'
@@ -27,13 +27,15 @@ import type { Datos } from './types'
 /** Abajo solo hay tres pestañas; «Gastos» reúne movimientos, presupuesto y resumen */
 const GASTOS: Vista[] = ['movimientos', 'presupuesto', 'resumen']
 const ABAJO: { id: Vista; texto: string; icono: typeof House; de: Vista[] }[] = [
-  { id: 'inicio', texto: 'Inicio', icono: House, de: ['inicio', 'ahorro', 'ajustes'] },
+  { id: 'inicio', texto: 'Inicio', icono: House, de: ['inicio', 'ajustes'] },
+  { id: 'ahorro', texto: 'Ahorro', icono: PiggyBank, de: ['ahorro'] },
   { id: 'movimientos', texto: 'Gastos', icono: List, de: GASTOS },
   { id: 'plan', texto: 'Plan', icono: Flag, de: ['plan', 'deudas'] },
 ]
 /** Orden de las páginas al deslizar de lado */
 const BARRA: { id: Vista; texto: string; icono: typeof House }[] = [
   { id: 'inicio', texto: 'Inicio', icono: House },
+  { id: 'ahorro', texto: 'Ahorro', icono: PiggyBank },
   { id: 'movimientos', texto: 'Movimientos', icono: List },
   { id: 'presupuesto', texto: 'Presupuesto', icono: CreditCard },
   { id: 'resumen', texto: 'Resumen', icono: ChartPie },
@@ -222,7 +224,7 @@ export default function App() {
         </div>
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-linea bg-white/95 px-2.5 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur" aria-label="Secciones">
-        <div className="mx-auto grid max-w-[560px] grid-cols-3">
+        <div className="mx-auto grid max-w-[560px] grid-cols-4">
           {ABAJO.map((b) => {
             const on = b.de.includes(vista)
             return (

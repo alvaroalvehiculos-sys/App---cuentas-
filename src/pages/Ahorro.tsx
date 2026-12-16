@@ -1,7 +1,8 @@
-import { Check, ChevronLeft, PiggyBank, Plus } from 'lucide-react'
+import { Check, PiggyBank, Plus } from 'lucide-react'
 import { Cabecera, FilaMov, Plegable, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, HojaForm, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
+import type { Mov } from '../types'
 import { cambiarConfig } from '../db'
 import { ordenDesc, pasoBonito, saldoCuenta } from '../lib/calc'
 import { aTexto, eur, eurR, mesCorto, mesDe, mesNombre, parseImporte } from '../lib/fmt'
@@ -13,7 +14,23 @@ export default function Ahorro({ d, ui }: Props) {
   const mes = mesDe(ui.hoy)
   const catAhorro = cfg.categorias.find((c) => c.rol === 'ahorro')?.n ?? 'Ahorro'
   const cuenta = cfg.cuentas.find((c) => c.tipo === 'ahorro')
-  const suyos = movs.filter((m) => m.tipo === 'gasto' && m.categoria === catAhorro).sort(ordenDesc).slice(0, 6)
+  const suyos = movs.filter((m) => m.tipo === 'gasto' && m.categoria === catAhorro).sort(ordenDesc)
+  // Números del ahorro: este mes, este año y desde el principio, con su parte de lo que ha entrado
+  const anio = mes.slice(0, 4)
+  const sumar = (l: Mov[]) => l.reduce((t, m) => t + m.importe, 0)
+  const reales = suyos.filter((m) => !m.noSaldo)
+  const ingresos = movs.filter((m) => m.tipo === 'ingreso')
+  const pct = (parte: number, todo: number) => (todo > 0 ? `${Math.round((parte / todo) * 100)}% de lo que ha entrado` : 'Sin ingresos apuntados')
+  const delAnio = sumar(reales.filter((m) => m.fecha.startsWith(anio))), ingAnio = sumar(ingresos.filter((m) => m.fecha.startsWith(anio)))
+  const ingMes = sumar(ingresos.filter((m) => mesDe(m.fecha) === mes))
+  const siempre = sumar(reales)
+  const porMes = new Map<string, number>()
+  for (const m of reales) porMes.set(mesDe(m.fecha), (porMes.get(mesDe(m.fecha)) ?? 0) + m.importe)
+  const mejor = [...porMes.entries()].sort((x, y) => y[1] - x[1])[0]
+  const porQuien = new Map<string, number>()
+  for (const m of reales) porQuien.set(m.quien || 'Sin nombre', (porQuien.get(m.quien || 'Sin nombre') ?? 0) + m.importe)
+  const quienes = [...porQuien.entries()].sort((x, y) => y[1] - x[1])
+  const vsMedia = a.media > 0 ? a.esteMes - a.media : null
   const ultimo = a.objetivos[a.objetivos.length - 1]
   const pTotal = ultimo ? Math.min(1, a.total / ultimo.o) : 0
 
@@ -57,7 +74,6 @@ export default function Ahorro({ d, ui }: Props) {
 
   return (
     <div className="flex flex-col gap-3.5">
-      <button className="flex h-[38px] items-center gap-1 self-start rounded-xl bg-white pl-2 pr-3 text-sm font-semibold" onClick={() => ui.ir('inicio')}><ChevronLeft size={20} />Inicio</button>
       <Cabecera sobre="Lo que vais guardando" titulo="Ahorro" />
       <div className="rounded-3xl bg-gradient-to-br from-[#0b6b52] to-[#0d2b36] p-5 text-white" data-ahorro-total>
         <div className="flex items-center gap-2 text-[13px] text-[#bfe6d8]"><PiggyBank size={18} />Ahorrado</div>
@@ -111,11 +127,37 @@ export default function Ahorro({ d, ui }: Props) {
         {a.previsto != null && <p className="mt-1.5 text-[14px] leading-snug text-tinta2">Según el plan, a final de {mesNombre(mes)} deberíais tener <b className="num text-tinta">{eurR(a.previsto)}</b>: {a.total >= a.previsto - 0.005 ? <b className="text-sube">ya estáis ahí ✓</b> : <b className="text-aviso">faltan {eurR(a.previsto - a.total)}</b>}.</p>}
       </div>
 
+      <div className="tarjeta" data-ahorro-datos>
+        <TituloTarjeta>En números</TituloTarjeta>
+        <div className="grid grid-cols-2 gap-2">
+          <Dato k={`En ${mesNombre(mes)}`} v={eurR(a.esteMes)} n={pct(a.esteMes, ingMes)} />
+          <Dato k={`En ${anio}`} v={eurR(delAnio)} n={pct(delAnio, ingAnio)} />
+          <Dato k="De media al mes" v={a.media > 0 ? eurR(a.media) : '—'} n={vsMedia == null ? 'Hace falta un mes entero' : Math.abs(vsMedia) < 0.5 ? 'Este mes vais igual que la media' : vsMedia >= 0 ? `Este mes vais ${eurR(vsMedia)} por encima` : `Este mes faltan ${eurR(-vsMedia)} para igualarla`} />
+          <Dato k="Mejor mes" v={mejor ? eurR(mejor[1]) : '—'} n={mejor ? `${mesNombre(mejor[0])} de ${mejor[0].slice(0, 4)}` : 'Todavía ninguno'} />
+        </div>
+        <p className="mt-3 text-[14px] leading-snug text-tinta2">Desde que apuntáis habéis apartado <b className="num text-tinta">{eurR(siempre)}</b> en {reales.length === 1 ? '1 vez' : `${reales.length} veces`}.</p>
+        {quienes.length > 0 && siempre > 0 && (
+          <div className="mt-3 flex flex-col gap-2.5 border-t border-linea pt-3" data-ahorro-quien>
+            <div className="text-xs font-semibold text-apagado">Quién lo ha apartado</div>
+            {quienes.map(([q, v]) => (
+              <div key={q}>
+                <div className="flex items-baseline justify-between gap-2 text-sm"><b className="truncate">{q}</b><span className="num font-bold text-tinta2">{eurR(v)} · {Math.round((v / siempre) * 100)}%</span></div>
+                <div className="mt-1"><Barra p={v / siempre} color="#0f9f77" fondo="#e2efe9" alto={8} /></div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       <Plegable id="a-movs" titulo="Últimas aportaciones" resumen={suyos.length ? `La última: ${eur(suyos[0].importe)}` : 'Todavía ninguna'}>
-        {suyos.length ? suyos.map((m) => <FilaMov key={m.id} d={d} ui={ui} m={m} conFecha />) : <div className="pb-1.5 pt-1 text-sm text-apagado">Todavía no habéis apartado nada.</div>}
+        {suyos.length ? suyos.slice(0, 30).map((m) => <FilaMov key={m.id} d={d} ui={ui} m={m} conFecha />) : <div className="pb-1.5 pt-1 text-sm text-apagado">Todavía no habéis apartado nada.</div>}
       </Plegable>
       {cuenta && <button className="btn-claro" onClick={hojaSaldo}>Corregir lo que hay ahorrado</button>}
       <p className="nota px-1">{a.sinPoner ? 'Pon primero lo que hay hoy en la cuenta de ahorro con el botón de arriba. Después sube solo cada vez que apartáis dinero.' : 'Sube solo cada vez que apartáis dinero: con el botón verde o marcando el ahorro como pagado en Presupuesto.'}</p>
     </div>
   )
+}
+
+function Dato({ k, v, n }: { k: string; v: string; n: string }) {
+  return <div className="rounded-[14px] bg-[#e6f5ef] px-3 py-2.5"><div className="text-xs font-semibold text-tinta2">{k}</div><b className="num mt-0.5 block text-[20px] font-extrabold tracking-tight text-sube">{v}</b><div className="text-[11.5px] leading-snug text-tinta2">{n}</div></div>
 }

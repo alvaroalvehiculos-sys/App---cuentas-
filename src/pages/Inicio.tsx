@@ -1,4 +1,4 @@
-import { CalendarCheck, ChevronRight, Pencil, PiggyBank, CloudAlert, CloudCheck, Save, SlidersHorizontal, TriangleAlert, X } from 'lucide-react'
+import { CalendarCheck, ChevronRight, Pencil, CloudAlert, CloudCheck, Save, SlidersHorizontal, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { FilaMov, Pildora, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, Hoja, HojaForm, IconoCat, Vacio } from '../components/ui'
@@ -8,7 +8,7 @@ import { cambiarConfig } from '../db'
 import { useNube } from '../lib/nube'
 import { haySaldo, planDeudas, delMes, estadoDeudas, estadoFijos, estadoIngresos, debeCredito, gastoDeHoy, esConj, gastoCredito, ordenDesc, planMes, presupuestos, saldoConjunta, saldoCuenta, tono } from '../lib/calc'
 import { aTexto, cap, eur, eurR, eurS, fechaCorta, fechaLarga, mesCorto, mesNombre, moverMes, num2, parseImporte } from '../lib/fmt'
-import { cierreMes, cuandoToca, loQueViene, ritmoAhorro } from '../lib/vista'
+import { cierreMes, cuandoToca, loQueViene } from '../lib/vista'
 import { ES_DEMO } from '../lib/demo'
 import { catDe } from '../lib/config'
 import type { Cuenta, Mov } from '../types'
@@ -104,7 +104,6 @@ export default function Inicio({ d, ui }: Props) {
   // Primero lo que tiene día puesto, por orden; luego lo demás
   const pasos = [...viene.cobros.map((x) => ({ ...x, entra: true })), ...viene.recibos.map((x) => ({ ...x, entra: false }))].sort((a, b) => (a.dia ?? 99) - (b.dia ?? 99))
   const mesAnt = moverMes(mes, -1)
-  const aho = ritmoAhorro(cfg, movs, hoy)
   const cierre = Number(hoy.slice(8)) <= 7 ? cierreMes(cfg, d.deudas, movs, mesAnt) : null
   // Recordatorio de copia: solo si no está compartida en la nube y hay algo que perder
   const [posponer, setPosponer] = useState(() => localStorage.getItem('copiaLuego') ?? '')
@@ -268,26 +267,6 @@ export default function Inicio({ d, ui }: Props) {
         </div>
       )}
 
-      <button className="rounded-[22px] bg-white p-4 text-left" onClick={() => ui.ir('ahorro')} data-ahorro-inicio>
-        <span className="flex items-center gap-3">
-          <span className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-sube/10 text-sube"><PiggyBank size={24} /></span>
-          <span className="min-w-0 flex-1"><span className="block text-[13px] font-semibold text-apagado">Ahorro</span><b className="num block text-[22px] font-extrabold leading-tight tracking-tight">{eur(aho.total)}</b></span>
-          <ChevronRight size={20} className="flex-none text-apagado" />
-        </span>
-        <span className="mt-3 flex flex-col gap-2.5" data-ahorro-objetivos>
-          {aho.objetivos.map((x) => (
-            <span key={x.o} className="block">
-              <span className="flex items-baseline justify-between gap-2 text-[13.5px]">
-                <b className="num">{eurR(x.o)}</b>
-                <span className={`num font-bold ${x.p >= 1 ? 'text-sube' : 'text-tinta2'}`}>{x.p >= 1 ? 'Conseguido ✓' : (x.p > 0 && x.p < 0.01 ? '<1' : Math.floor(x.p * 100)) + '%'}</span>
-              </span>
-              <span className="mt-1 block"><Barra p={x.p} color="#0f9f77" fondo="#e2efe9" alto={9} minimo /></span>
-              {x.p < 1 && <span className="mt-1 block text-xs text-apagado">Faltan {eurR(x.falta)}{x.llega ? <> · llegáis en <b className="text-tinta2">{mesNombre(x.llega)} de {x.llega.slice(0, 4)}</b></> : ''}</span>}
-            </span>
-          ))}
-        </span>
-        {aho.media > 0 ? <span className="mt-2.5 block border-t border-linea pt-2.5 text-[12.5px] text-tinta2">Fechas calculadas con lo que apartáis ahora: unos <b className="text-tinta">{eurR(aho.media)} al mes</b>. Si apartáis más, llegáis antes.</span> : aho.objetivos.some((x) => x.p < 1) && <span className="mt-2.5 block border-t border-linea pt-2.5 text-[12.5px] text-tinta2">Cuando llevéis un mes entero apartando dinero, aquí saldrá en qué fecha llegáis a cada objetivo.</span>}
-      </button>
       {cierre && (
         <button className="flex items-center gap-3 rounded-[22px] bg-white p-4 text-left" onClick={() => { ui.setMesVista(mesAnt); ui.ir('resumen') }} data-cierre-aviso>
           <span className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-sube/10 text-sube"><CalendarCheck size={22} /></span>
