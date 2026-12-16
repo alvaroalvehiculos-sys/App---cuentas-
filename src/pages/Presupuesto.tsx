@@ -214,17 +214,23 @@ export default function Presupuesto({ d, ui }: Props) {
 
       <div className="tarjeta" data-ingresos>
         <TituloTarjeta derecha={ing.n > 0 && <Pildora tono={ing.pend > 0 ? 'ojo' : 'bien'}>{ing.hechos} de {ing.n} cobrados</Pildora>}>Ingresos previstos</TituloTarjeta>
-        {ing.filas.length > 0 && <div className="nota pb-1">{ing.pend > 0 ? `Faltan por entrar unos ${eurR(ing.pend)} de ${eurR(ing.total)}.` : `Todo cobrado: ${eurR(ing.total)}.`}</div>}
+        {ing.filas.length > 0 && <div className="nota pb-1">{(() => { const c = ingresado - otrosIng, f = ing.total - c; return f > 0.5 ? `Ha entrado ${eurR(c)} de los ${eurR(ing.total)} previstos. Faltan ${eurR(f)}.` : `Ha entrado todo lo previsto: ${eurR(c)}.` })()}</div>}
         {!ing.filas.length && <Vacio>Apuntad aquí lo que entra cada mes (nóminas, ayudas…) para marcarlo como cobrado con un toque.</Vacio>}
         {ing.filas.map((r) => {
           const i = r.i, cero = i.a === 0
-          const sub = i.multi ? `Cobrado ${eur(r.cobrado)} de ${eur(i.a)} · entran sueltos` : r.m ? (r.m.noSaldo ? 'Ya estaba cobrado' : 'Cobrado el ' + fechaCorta(r.m.fecha)) + (Math.abs(r.m.importe - i.a) > 0.009 ? ' · ' + eur(r.m.importe) : '') : i.sub || i.cat
+          // A la derecha, en grande, lo que ha entrado de verdad; lo previsto solo manda mientras no se ha cobrado
+          const dif = r.m ? r.m.importe - i.a : 0
+          const cuando = r.m ? (r.m.noSaldo ? 'Ya estaba cobrado' : 'Cobrado el ' + fechaCorta(r.m.fecha)) : ''
+          const sub = i.multi ? `De ${eur(i.a)} previstos · entran sueltos`
+            : r.m ? (Math.abs(dif) > 0.009 ? <>{cuando} · <b className={dif < 0 ? 'text-aviso' : 'text-sube'}>{eur(Math.abs(dif))} {dif < 0 ? 'menos' : 'más'}</b> de los {eurR(i.a)} previstos</> : cuando)
+            : i.sub || i.cat
+          const cifra = cero ? '0 €' : i.multi ? '+' + eurR(r.cobrado) : r.m ? '+' + (Math.abs(dif) > 0.009 ? eur(r.m.importe) : eurR(i.a)) : '+' + eurR(i.a)
           return (
             <div key={i.id} className="flex cursor-pointer items-center gap-3 border-linea py-2.5 [&+&]:border-t" onClick={() => (r.m ? ui.mov(r.m) : i.multi ? ui.mov(null, { tipo: 'ingreso', cat: i.cat }) : hojaCobrar(i))}>
               <IconoCat cfg={cfg} cat={i.cat} />
-              <div className="min-w-0 flex-1"><div className={`truncate text-[15px] font-semibold ${r.hecho ? 'text-apagado' : ''}`}>{i.n}</div><div className="mt-0.5 text-xs text-apagado">{sub}</div></div>
+              <div className="min-w-0 flex-1"><div className={`truncate text-[15px] font-semibold ${r.hecho ? 'text-apagado' : ''}`}>{i.n}</div><div className="mt-0.5 text-xs leading-snug text-apagado">{sub}</div></div>
               <div className="flex flex-none flex-col items-end gap-1">
-                <div className={`num whitespace-nowrap text-[15px] font-bold ${r.hecho ? 'text-apagado' : 'text-sube'}`}>{cero ? '0 €' : '+' + eurR(i.a)}</div>
+                <div className={`num whitespace-nowrap text-[15px] font-bold ${r.hecho && !r.m && !i.multi ? 'text-apagado' : 'text-sube'}`} data-cifra-ingreso>{cifra}</div>
                 {i.multi ? (r.hecho ? <Hecho>Completo</Hecho> : <BotonFila verde>Apuntar</BotonFila>) : cero ? <Etiqueta>No entra</Etiqueta> : r.m ? <Hecho>Cobrado</Hecho> : <BotonFila verde>Marcar cobrado</BotonFila>}
               </div>
             </div>
