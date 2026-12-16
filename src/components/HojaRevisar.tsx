@@ -1,3 +1,4 @@
+import { ChevronDown, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Props } from '../ctx'
 import { cambiarConfig, quitarMovs } from '../db'
@@ -92,14 +93,23 @@ export default function HojaRevisar({ d, ui }: Props) {
         </div>
 
         <div className={caja} data-rev-cargas>
-          {titulo('Lo que habéis cargado de golpe', true, r.cargas.length ? 'Cada vez que trajisteis un extracto. Si una carga salió mal, quitadla entera y volved a leer ese archivo.' : 'No hay cargas de extractos.')}
-          {r.cargas.map((c) => (
-            <div key={c.cuando} className="mt-2 rounded-[12px] bg-[#f2f5f6] px-3 py-2.5 text-[13px] leading-snug text-tinta2" data-carga>
-              <b className="block text-tinta">{hora(c.cuando)} · {c.n} movimientos</b>
-              Del {fechaCorta(c.desde)} {c.desde.slice(2, 4)} al {fechaCorta(c.hasta)} {c.hasta.slice(2, 4)}. Gastos <b className="text-baja">{eurR(c.gastos)}</b>, ingresos <b className="text-sube">{eurR(c.ingresos)}</b>{c.traspasos ? `, ${c.traspasos} de dinero movido` : ''}. El mayor: {eur(c.mayor)}.
-              {boton('c' + c.cuando, c.ids, 'Quitar esta carga entera', `quitar la carga de ${c.n} movimientos`)}
-            </div>
-          ))}
+          <button className="flex w-full items-center gap-2 text-left" onClick={() => setVer(ver === 'cargas' ? '' : 'cargas')} aria-expanded={ver === 'cargas'} data-cargas-abrir>
+            <span className="min-w-0 flex-1"><b className="block text-[15px]">Extractos subidos ({r.cargas.length})</b><span className="block text-[13px] leading-snug text-tinta2">{r.cargas.length ? 'Toca para verlos. Cada uno se puede borrar entero con la papelera.' : 'No hay ningún extracto subido.'}</span></span>
+            {r.cargas.length > 0 && <ChevronDown size={22} className={`flex-none text-apagado transition-transform ${ver === 'cargas' ? 'rotate-180' : ''}`} />}
+          </button>
+          {ver === 'cargas' && r.cargas.map((c) => {
+            const k = 'c' + c.cuando
+            return (
+              <div key={c.cuando} className="mt-2 flex items-center gap-2.5 rounded-[12px] bg-[#f2f5f6] px-3 py-2.5 text-[13px] leading-snug text-tinta2" data-carga>
+                <span className="min-w-0 flex-1">
+                  <b className="block text-tinta">Subido el {hora(c.cuando)}</b>
+                  {c.n} movimientos, del {fechaCorta(c.desde)} {c.desde.slice(2, 4)} al {fechaCorta(c.hasta)} {c.hasta.slice(2, 4)}.<br />
+                  Gastos <b className="text-baja">{eurR(c.gastos)}</b> · ingresos <b className="text-sube">{eurR(c.ingresos)}</b>{c.traspasos ? ` · ${c.traspasos} de dinero movido` : ''}
+                </span>
+                <button className={`grid h-11 flex-none place-items-center rounded-[12px] font-semibold ${seguro === k ? 'bg-baja px-3 text-[13px] text-white' : 'w-11 bg-baja/10 text-baja'}`} onClick={() => quitar(k, c.ids, `borrar el extracto de ${c.n} movimientos`)} aria-label="Borrar este extracto entero" data-quitar={k}>{seguro === k ? '¿Borrar?' : <Trash2 size={20} />}</button>
+              </div>
+            )
+          })}
         </div>
         {reglas > 0 && (
           <div className={caja} data-rev-reglas>
