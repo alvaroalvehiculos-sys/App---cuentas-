@@ -4,8 +4,8 @@ import { BarraMes, Cabecera, Etiqueta, Hecho, HojaLista, Pildora, TituloTarjeta 
 import { avisar, Barra, HojaForm, IconoCat, Vacio, type Valores } from '../components/ui'
 import { quienUltimo, type Props } from '../ctx'
 import { cambiarConfig, guardarMov, nuevoId } from '../db'
-import { delMes, estadoFijos, estadoIngresos, fechaDePago, presuDe, presupuestos, suma, tono } from '../lib/calc'
-import { aTexto, eur, eurR, eurS, fechaCorta, mesNombre, parseImporte, r2 } from '../lib/fmt'
+import { delMes, estadoFijos, estadoIngresos, fechaDePago, presuDe, presupuestos, previstoEn, suma, tono } from '../lib/calc'
+import { aTexto, cap, eur, eurR, eurS, fechaCorta, mesNombre, parseImporte, r2 } from '../lib/fmt'
 import { mediaCategoria } from '../lib/vista'
 import type { Categoria, Fijo, IngresoPrevisto } from '../types'
 
@@ -132,14 +132,25 @@ export default function Presupuesto({ d, ui }: Props) {
         onCerrar={ui.cerrar}
       />,
     )
-  const hojaIngreso = (i?: IngresoPrevisto) =>
+  const hojaIngreso = (i?: IngresoPrevisto) => {
+    // Un ingreso puede tener un importe propio en meses concretos (viene así del plan): ese manda sobre el general.
+    // Por eso aquí se enseña y se cambia el importe que de verdad cuenta en el mes que se está viendo.
+    const propio = i?.porMes?.[k]
+    const otros = Object.keys(i?.porMes ?? {}).filter((m) => m !== k).sort()
+    const enVista = i ? previstoEn(i, k)?.a ?? i.a : undefined
     ui.hoja(
       <HojaForm
         key={'ing' + (i?.id ?? '')}
         titulo={i ? 'Cambiar ingreso previsto' : 'Nuevo ingreso previsto'}
+        intro={i && (propio || otros.length > 0) ? <>
+          {propio && <>{cap(mesNombre(k))} tiene un importe propio: <b className="text-tinta">{eur(propio.a)}</b> (el general es {eur(i.a)}). </>}
+          {otros.length > 0 && <>Otros meses con importe propio: {otros.slice(0, 6).map((m) => `${mesNombre(m).slice(0, 3)} ${m.slice(2, 4)} ${eurR(i.porMes![m].a)}`).join(', ')}{otros.length > 6 ? '…' : ''}.</>}
+        </> : undefined}
         campos={[
           { k: 'n', etiqueta: 'Nombre', tipo: 'texto' },
-          { k: 'a', etiqueta: 'Importe al mes (€)', tipo: 'importe' },
+          { k: 'a', etiqueta: i ? `Importe de ${mesNombre(k)} (€)` : 'Importe al mes (€)', tipo: 'importe' },
+          ...(i ? [{ k: 'solo', etiqueta: `Solo para ${mesNombre(k)} (los demás meses siguen como estaban)`, tipo: 'check' as const }] : []),
+          ...(otros.length ? [{ k: 'todos', etiqueta: `Poner este importe en todos los meses (quita el importe propio de ${otros.length === 1 ? 'otro mes' : `otros ${otros.length} meses`})`, tipo: 'check' as const }] : []),
           { k: 'cat', etiqueta: 'Categoría', tipo: 'select', opciones: catsIng.map((c) => ({ v: c.n, t: c.n })) },
           { k: 'quien', etiqueta: 'De quién', tipo: 'select', opciones: [{ v: '', t: 'De los dos' }, ...cfg.personas.map((p) => ({ v: p, t: p }))] },
           { k: 'dia', etiqueta: 'Día del mes en que suele entrar (opcional)', tipo: 'texto' as const, ayuda: 'Del 1 al 31. Con esto, Inicio os avisa de lo que cae esta semana.' },
@@ -148,14 +159,19 @@ export default function Presupuesto({ d, ui }: Props) {
           { k: 'desde', etiqueta: 'Primer mes (vacío = ya entra)', tipo: 'mes' },
           { k: 'hasta', etiqueta: 'Último mes (vacío = sin fin)', tipo: 'mes' },
         ]}
-        inicial={{ n: i?.n ?? '', a: aTexto(i?.a), cat: i?.cat ?? catsIng[0]?.n ?? '', quien: i?.quien ?? '', sub: i?.sub ?? '', multi: !!i?.multi, desde: i?.desde ?? '', hasta: i?.hasta ?? '', dia: i?.dia ? String(i.dia) : '' }}
+        inicial={{ n: i?.n ?? '', a: aTexto(enVista), solo: !!propio || !!i?.soloPorMes, todos: false, cat: i?.cat ?? catsIng[0]?.n ?? '', quien: i?.quien ?? '', sub: i?.sub ?? '', multi: !!i?.multi, desde: i?.desde ?? '', hasta: i?.hasta ?? '', dia: i?.dia ? String(i.dia) : '' }}
         onGuardar={async (v: Valores) => {
           const a = parseImporte(v.a), n = String(v.n).trim()
           if (!n) return 'Ponle un nombre.'
           if (!(a >= 0)) return 'Escribe el importe en euros.'
           const dia = leerDia(v.dia)
           if (dia === null) return 'El día tiene que ser un número del 1 al 31.'
-          const f: IngresoPrevisto = { ...(i ?? {}), id: i?.id ?? nuevoId(), n, a, cat: String(v.cat), dia, quien: String(v.quien) || undefined, sub: String(v.sub).trim() || undefined, multi: !!v.multi || undefined, desde: String(v.desde) || undefined, hasta: String(v.hasta) || undefined }
+          if (v.solo && v.todos) return 'Elige una de las dos casillas: solo este mes o todos los meses.'
+          // Solo este mes → importe propio del mes. Si no, es el importe general, y el propio de este mes deja de mandar
+          const porMes = v.todos ? {} : { ...(i?.porMes ?? {}) }
+          if (v.solo) porMes[k] = { a, sub: propio?.sub ?? i?.sub }
+          else delete porMes[k]
+          const f: IngresoPrevisto = { ...(i ?? {}), id: i?.id ?? nuevoId(), n, a: v.solo && i ? i.a : a, porMes: Object.keys(porMes).length ? porMes : undefined, soloPorMes: i?.soloPorMes && Object.keys(porMes).length && v.solo ? true : undefined, cat: String(v.cat), dia, quien: String(v.quien) || undefined, sub: String(v.sub).trim() || undefined, multi: !!v.multi || undefined, desde: String(v.desde) || undefined, hasta: String(v.hasta) || undefined }
           await cambiarConfig((c) => ({ ingresos: i ? c.ingresos.map((x) => (x.id === i.id ? f : x)) : [...c.ingresos, f] }))
           avisar('Ingreso previsto guardado')
         }}
@@ -164,6 +180,7 @@ export default function Presupuesto({ d, ui }: Props) {
         onCerrar={ui.cerrar}
       />,
     )
+  }
   const hojaPresupuesto = (c: Categoria) =>
     ui.hoja(
       <HojaForm
