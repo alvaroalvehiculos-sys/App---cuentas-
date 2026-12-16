@@ -205,6 +205,14 @@ export default function Presupuesto({ d, ui }: Props) {
         onCerrar={ui.cerrar}
       />,
     )
+  // Día a día: el nombre enseña en qué y dónde se ha ido; el dibujo cambia el presupuesto
+  const infoCat = (x: (typeof pres)[number]) =>
+    ui.hoja(
+      <HojaLista
+        d={d} ui={ui} titulo={x.c.n} mes={k} porSitio filtro={(m) => m.tipo === 'gasto' && m.categoria === x.c.n} accion={() => hojaPresupuesto(x.c)}
+        nota={x.b > 0 ? <>Presupuesto: <b className="text-tinta">{eurR(x.b)}</b>. {x.b - x.sp >= 0 ? <>Quedan <b className="text-sube">{eurR(x.b - x.sp)}</b>.</> : <>Os habéis pasado <b className="text-baja">{eurR(x.sp - x.b)}</b>.</>}</> : 'Sin presupuesto puesto. Toca el lápiz para ponerle un límite.'}
+      />,
+    )
   type FilaFijo = (typeof fx.filas)[number]
   // El dibujo: apuntar un pago o cambiar el gasto fijo. Uno ya pagado del todo solo se puede cambiar
   const editarFijo = (r: FilaFijo) => (r.hecho && !r.i.multi ? hojaFijo(r.i) : hojaPagarFijo(r.i, r.falta))
@@ -323,15 +331,15 @@ export default function Presupuesto({ d, ui }: Props) {
         {pres.map((x) => {
           const t = tono(x.p)
           return (
-            <button key={x.c.n} className="flex w-full items-center gap-3 border-linea py-2.5 text-left [&+&]:border-t" onClick={() => hojaPresupuesto(x.c)}>
-              <IconoCat cfg={cfg} cat={x.c.n} />
+            <div key={x.c.n} role="button" tabIndex={0} className="flex w-full cursor-pointer items-center gap-3 border-linea py-2.5 text-left [&+&]:border-t" onClick={() => infoCat(x)} data-fila-dia>
+              <button className="flex-none rounded-[14px] active:opacity-60" onClick={(e) => { e.stopPropagation(); hojaPresupuesto(x.c) }} aria-label={'Cambiar el presupuesto de ' + x.c.n} data-icono-dia><IconoCat cfg={cfg} cat={x.c.n} /></button>
               <div className="min-w-0 flex-1">
                 <div className="flex justify-between gap-2 text-sm font-semibold"><span>{x.c.n}</span><span className="num whitespace-nowrap">{eurR(x.sp)}{x.b > 0 && <span className="font-medium text-apagado"> / {eurR(x.b)}</span>}</span></div>
                 {x.c.bm?.[k] != null && <div className="mt-0.5 text-[11px] font-semibold text-petroleo">Límite solo de {mesNombre(k)}</div>}
                 {x.b > 0 && <div className="mt-[7px]"><Barra p={x.p} color={t.fill} fondo={t.track} alto={7} minimo /></div>}
-                <div className="mt-1.5 flex justify-between text-xs text-apagado"><span style={x.b > 0 ? { color: t.text } : undefined}>{!x.b ? 'Sin límite · toca para ponerlo' : x.b - x.sp >= 0 ? 'Quedan ' + eurR(x.b - x.sp) : 'Pasado en ' + eurR(x.sp - x.b)}</span><span>{x.b > 0 ? Math.round(x.p * 100) + '%' : ''}</span></div>
+                <div className="mt-1.5 flex justify-between text-xs text-apagado"><span style={x.b > 0 ? { color: t.text } : undefined}>{!x.b ? 'Sin límite · toca el dibujo para ponerlo' : x.b - x.sp >= 0 ? 'Quedan ' + eurR(x.b - x.sp) : 'Pasado en ' + eurR(x.sp - x.b)}</span><span>{x.b > 0 ? Math.round(x.p * 100) + '%' : ''}</span></div>
               </div>
-            </button>
+            </div>
           )
         })}
         {sinPresu.length > 0 && (
@@ -341,7 +349,7 @@ export default function Presupuesto({ d, ui }: Props) {
           </div>
         )}
       </div>
-      <p className="nota px-1">Cuando os cobren un fijo, toca su <b>círculo</b> y queda apuntado. Toca la fila para cambiar el importe de ese mes o, si ya lo habíais pagado antes de empezar a usar la app, marcarlo como «ya estaba pagado»: así no se resta dos veces del saldo.</p>
+      <p className="nota px-1">Cuando os cobren un fijo, toca su <b>círculo</b> y queda apuntado. En fijos y en día a día, toca el <b>nombre</b> para ver la información del mes y el <b>dibujo</b> para editar o apuntar.</p>
     </div>
   )
 }

@@ -177,7 +177,7 @@ export function HojaDetalle({ d, ui, m }: Props & { m: Mov }) {
  * Hoja de información de un grupo de movimientos (una categoría, lo que entró, lo que salió, lo de una persona…):
  * el total del mes, cómo ha ido mes a mes y la lista. Se abre encima, así al cerrarla se sigue donde se estaba.
  */
-export function HojaLista({ d, ui, titulo, filtro, mes, porCategoria, nota, accion }: Props & { titulo: string; filtro: (m: Mov) => boolean; mes: string; porCategoria?: boolean; /** Una línea más bajo el total (por ejemplo, lo previsto) */ nota?: React.ReactNode; /** Lápiz arriba a la izquierda */ accion?: () => void }) {
+export function HojaLista({ d, ui, titulo, filtro, mes, porCategoria, porSitio, nota, accion }: Props & { titulo: string; filtro: (m: Mov) => boolean; mes: string; porCategoria?: boolean; /** Desglose por sitio (el concepto): en qué tiendas o cosas se ha ido */ porSitio?: boolean; /** Una línea más bajo el total (por ejemplo, lo previsto) */ nota?: React.ReactNode; /** Lápiz arriba a la izquierda */ accion?: () => void }) {
   const [largo, setLargo] = useState(false)
   const [todos, setTodos] = useState(false)
   const suyos = d.movs.filter(filtro)
@@ -194,6 +194,19 @@ export function HojaLista({ d, ui, titulo, filtro, mes, porCategoria, nota, acci
   const listaCats = [...cats.entries()].map(([k, x]) => ({ cat: k.split('|')[1], ...x })).sort((a, b) => b.v - a.v)
   const maxCat = Math.max(1, ...listaCats.map((x) => x.v))
   const lista = todos ? delMesSuyo : delMesSuyo.slice(0, 15)
+  // Dónde: se juntan los movimientos con el mismo concepto (sin mirar mayúsculas, tildes ni números sueltos)
+  const [masSitios, setMasSitios] = useState(false)
+  const claveSitio = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const sitios = new Map<string, { n: string; v: number; veces: number }>()
+  if (porSitio) for (const m of delMesSuyo) {
+    const nombre = m.concepto.trim() || 'Sin apuntar dónde', kk = claveSitio(nombre) || nombre
+    const x = sitios.get(kk) ?? { n: nombre, v: 0, veces: 0 }
+    x.v += m.importe; x.veces++
+    sitios.set(kk, x)
+  }
+  const listaSitios = [...sitios.values()].sort((a, b) => b.v - a.v)
+  const maxSitio = Math.max(1, ...listaSitios.map((x) => x.v))
+  const totalSitios = listaSitios.reduce((a, x) => a + x.v, 0) || 1
   return (
     <Hoja titulo={titulo} onCerrar={ui.cerrar} alta accion={accion && <button className="grid h-[38px] w-[38px] place-items-center rounded-xl bg-white" onClick={accion} aria-label="Editar" data-editar><Pencil size={18} /></button>}>
       <div className="flex flex-col gap-3" data-hoja-lista>
@@ -219,6 +232,22 @@ export function HojaLista({ d, ui, titulo, filtro, mes, porCategoria, nota, acci
                 </button>
               ))}
             </div>
+          </div>
+        )}
+
+        {listaSitios.length > 0 && (
+          <div className="rounded-[18px] bg-white px-4 py-3" data-lista-sitios>
+            <div className="text-xs font-semibold text-apagado">Dónde se ha ido en {mesNombre(mes)}</div>
+            <div className="mt-1 flex flex-col">
+              {(masSitios ? listaSitios : listaSitios.slice(0, 8)).map((x) => (
+                <div key={x.n} className="border-linea py-2 [&+&]:border-t" data-sitio>
+                  <div className="flex items-baseline justify-between gap-2"><span className="min-w-0 truncate text-[14px] font-semibold">{x.n}</span><b className="num whitespace-nowrap text-[14px]">{eur(x.v)}</b></div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-fondo"><i className="block h-full rounded-full bg-baja" style={{ width: (x.v / maxSitio) * 100 + '%' }} /></div>
+                  <div className="mt-1 flex justify-between text-xs text-apagado"><span>{x.veces === 1 ? '1 vez' : `${x.veces} veces`}{x.veces > 1 ? ` · ${eur(x.v / x.veces)} de media` : ''}</span><span>{Math.round((x.v / totalSitios) * 100)}%</span></div>
+                </div>
+              ))}
+            </div>
+            {listaSitios.length > 8 && <button className="mt-1 w-full rounded-[12px] bg-[#f2f5f6] py-2.5 text-[13.5px] font-semibold text-tinta2" onClick={() => setMasSitios(!masSitios)}>{masSitios ? 'Ver menos' : `Ver los ${listaSitios.length} sitios`}</button>}
           </div>
         )}
 
