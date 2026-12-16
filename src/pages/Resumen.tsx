@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Download, PiggyBank } from 'lucide-react'
-import { BarraMes, Cabecera, Plegable, TituloTarjeta } from '../components/filas'
+import { BarraMes, Cabecera, HojaLista, Plegable, TituloTarjeta } from '../components/filas'
+import type { Mov } from '../types'
 import { avisar, Barra, IconoCat, Segmentos, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
 import { ahorro, delMes, pasoBonito, suma } from '../lib/calc'
@@ -35,7 +36,7 @@ function Medias({ d, ui, selector, verMes }: Props & { selector: React.ReactNode
   const [todas, setTodas] = useState(false)
   const [abierto, setAbierto] = useState('')
   const m = medias(movs, ui.hoy, Number(n))
-  const verCat = (c: string) => { ui.buscar(c); ui.ir('movimientos') }
+  const verCat = (c: string) => ui.hoja(<HojaLista d={d} ui={ui} titulo={c} mes={m.hasta} filtro={(x) => x.tipo === 'gasto' && x.categoria === c} />)
   const cats = todas ? m.cats : m.cats.slice(0, 6)
   const orden = [...m.meses].sort((a, b) => b.g - a.g)
   const maxMes = orden[0]?.g ?? 0
@@ -115,7 +116,9 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
   if (items.length > 6) items = [...items.slice(0, 5), ['Resto', items.slice(5).reduce((a, x) => a + x[1], 0)]]
   const color = (n: string) => (n === 'Resto' ? '#c4d0d4' : catDe(cfg, n).c)
   const R = 54, C = 2 * Math.PI * R
-  const verCat = (n: string) => { if (n === 'Resto') return; ui.buscar(n); ui.ir('movimientos') }
+  const info = (titulo: string, filtro: (m: Mov) => boolean, porCategoria = false) => ui.hoja(<HojaLista d={d} ui={ui} titulo={titulo} mes={k} filtro={filtro} porCategoria={porCategoria} />)
+  const grandes = new Set(items.slice(0, 5).map((x) => x[0]))
+  const verCat = (n: string) => (n === 'Resto' ? info('El resto de gastos', (m) => m.tipo === 'gasto' && !grandes.has(m.categoria), true) : info(n, (m) => m.tipo === 'gasto' && m.categoria === n))
   let off = 0
 
   // Gastos de cada uno, y cómo va el mes frente al anterior a estas mismas alturas
@@ -150,9 +153,9 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
         <div className="tarjeta" data-cierre>
           <TituloTarjeta derecha={<span className={`pildora ${cierre.balance >= 0 ? 'bg-sube/10 text-sube' : 'bg-baja/10 text-baja'}`}>{cierre.balance >= 0 ? 'Mes en positivo' : 'Mes en negativo'}</span>}>Así fue {mesNombre(k)}</TituloTarjeta>
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5"><div className="text-[11.5px] font-semibold text-apagado">Entró</div><b className="num block text-[15px] text-sube">{eurR(cierre.ingresos)}</b></div>
-            <div className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5"><div className="text-[11.5px] font-semibold text-apagado">Salió</div><b className="num block text-[15px] text-baja">{eurR(cierre.gastos)}</b></div>
-            <div className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5"><div className="text-[11.5px] font-semibold text-apagado">Balance</div><b className="num block text-[15px]">{eurR(cierre.balance).replace('-', '−')}</b></div>
+            <button className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5" onClick={() => info('Lo que entró', (m) => m.tipo === 'ingreso', true)} data-entro><div className="text-[11.5px] font-semibold text-apagado">Entró</div><b className="num block text-[15px] text-sube">{eurR(cierre.ingresos)}</b></button>
+            <button className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5" onClick={() => info('Lo que salió', (m) => m.tipo === 'gasto', true)} data-salio><div className="text-[11.5px] font-semibold text-apagado">Salió</div><b className="num block text-[15px] text-baja">{eurR(cierre.gastos)}</b></button>
+            <button className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5" onClick={() => info('Balance del mes', () => true, true)} data-balance><div className="text-[11.5px] font-semibold text-apagado">Balance</div><b className="num block text-[15px]">{eurR(cierre.balance).replace('-', '−')}</b></button>
           </div>
           <ul className="mt-3 flex flex-col gap-2 text-[14px] leading-snug text-tinta2">
             {cierre.aDeudas > 0 && <Punto ok>Quitasteis <b className="text-tinta">{eurR(cierre.aDeudas)}</b> de deuda.</Punto>}
@@ -202,11 +205,11 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
                   return el
                 })}
               </svg>
-              <div className="absolute inset-0 grid place-items-center text-center"><div><b className="num block text-[19px] font-extrabold tracking-tight">{eurR(total)}</b><span className="text-[11px] font-semibold text-apagado">gastado</span></div></div>
+              <button className="absolute inset-0 grid place-items-center text-center" onClick={() => info('Lo que salió', (m) => m.tipo === 'gasto', true)} data-gastado><span><b className="num block text-[19px] font-extrabold tracking-tight">{eurR(total)}</b><span className="text-[11px] font-semibold text-apagado">gastado</span></span></button>
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               {items.map(([n, v]) => (
-                <button key={n} className="flex items-center gap-2 text-left text-[13px]" onClick={() => verCat(n)}><i className="h-2.5 w-2.5 flex-none rounded-[3px]" style={{ background: color(n) }} /><span className="min-w-0 flex-1 truncate text-tinta2">{n}</span><b className="num">{Math.round((v / total) * 100)}%</b></button>
+                <button key={n} className="flex items-center gap-2 py-0.5 text-left text-[13px]" onClick={() => verCat(n)} data-leyenda><i className="h-2.5 w-2.5 flex-none rounded-[3px]" style={{ background: color(n) }} /><span className="min-w-0 flex-1 truncate text-tinta2">{n}</span><b className="num">{Math.round((v / total) * 100)}%</b></button>
               ))}
             </div>
           </div>
@@ -236,7 +239,7 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
           </div>
           <div className="mt-2.5 flex flex-col gap-1.5">
             {porQuien.map((x, i) => (
-              <div key={x.p} className="flex items-center gap-2 text-sm"><i className="h-2.5 w-2.5 flex-none rounded-[3px]" style={{ background: i ? '#e07a1f' : '#0d5c73' }} /><span className="flex-1 text-tinta2">{x.p}</span><b className="num">{eurR(x.v)}</b><span className="num w-10 text-right text-apagado">{Math.round((x.v / totalQuien) * 100)}%</span></div>
+              <button key={x.p} className="flex items-center gap-2 py-1 text-left text-sm" onClick={() => info('Lo que apuntó ' + x.p, (m) => m.tipo === 'gasto' && !m.fijo && m.quien === x.p, true)}><i className="h-2.5 w-2.5 flex-none rounded-[3px]" style={{ background: i ? '#e07a1f' : '#0d5c73' }} /><span className="flex-1 text-tinta2">{x.p}</span><b className="num">{eurR(x.v)}</b><span className="num w-10 text-right text-apagado">{Math.round((x.v / totalQuien) * 100)}%</span></button>
             ))}
           </div>
           <p className="nota mt-2">Sin contar los gastos fijos.</p>
@@ -252,7 +255,8 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
             {datos.map((x, ix) => {
               const cx = L + cw * ix + cw / 2, on = x.m === k
               return (
-                <g key={x.m}>
+                <g key={x.m} onClick={() => ui.setMesVista(x.m)} style={{ cursor: 'pointer' }} data-barra-mes>
+                  <rect x={cx - cw / 2} y={0} width={cw} height={H} fill="transparent" />
                   <rect x={cx - bw - 1.5} y={y(x.i)} width={bw} height={H - B - y(x.i)} rx="3" fill="#0f9f77" opacity={on ? 1 : 0.55} />
                   <rect x={cx + 1.5} y={y(x.g)} width={bw} height={H - B - y(x.g)} rx="3" fill="#e0533d" opacity={on ? 1 : 0.55} />
                   <text x={cx} y={H - 7} textAnchor="middle" fontSize="10.5" fontWeight={on ? 700 : 500} fill={on ? '#0d2b36' : '#8a9ca4'}>{mesCorto(x.m)}</text>
@@ -273,10 +277,10 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
           <div className="mt-3.5 text-[13px] font-semibold text-apagado">En qué se os va más</div>
           <div className="mt-2 flex flex-col gap-2.5">
             {anual.top.map((x) => (
-              <div key={x.cat}>
+              <button key={x.cat} className="block w-full text-left" onClick={() => verCat(x.cat)}>
                 <div className="flex items-baseline justify-between gap-2 text-sm"><span className="truncate font-semibold">{x.cat}</span><b className="num whitespace-nowrap">{eurR(x.v)} <span className="font-medium text-apagado">· {eurR(x.v / anual.meses)}/mes</span></b></div>
                 <div className="mt-1"><Barra p={anual.top[0].v ? x.v / anual.top[0].v : 0} color={catDe(cfg, x.cat).c} alto={8} /></div>
-              </div>
+              </button>
             ))}
           </div>
           <p className="nota mt-2.5">Cuenta los {anual.meses} meses de {anio} que tenéis apuntados.</p>

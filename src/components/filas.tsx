@@ -172,3 +172,79 @@ export function HojaDetalle({ d, ui, m }: Props & { m: Mov }) {
     </Hoja>
   )
 }
+
+/**
+ * Hoja de información de un grupo de movimientos (una categoría, lo que entró, lo que salió, lo de una persona…):
+ * el total del mes, cómo ha ido mes a mes y la lista. Se abre encima, así al cerrarla se sigue donde se estaba.
+ */
+export function HojaLista({ d, ui, titulo, filtro, mes, porCategoria }: Props & { titulo: string; filtro: (m: Mov) => boolean; mes: string; porCategoria?: boolean }) {
+  const [largo, setLargo] = useState(false)
+  const [todos, setTodos] = useState(false)
+  const suyos = d.movs.filter(filtro)
+  const delMesSuyo = delMes(suyos, mes).sort(ordenDesc)
+  const total = (l: Mov[]) => l.reduce((a, x) => a + (x.tipo === 'ingreso' ? x.importe : -x.importe), 0)
+  const t = total(delMesSuyo)
+  const pinta = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + eur(Math.abs(v))
+  const meses = Array.from({ length: largo ? 12 : 6 }, (_, i) => moverMes(mes, -i)).map((k) => ({ k, t: total(delMes(suyos, k)), n: delMes(suyos, k).length }))
+  const conDatos = meses.filter((x) => x.n > 0)
+  const max = Math.max(1, ...meses.map((x) => Math.abs(x.t)))
+  const media = conDatos.length ? conDatos.reduce((a, x) => a + x.t, 0) / conDatos.length : 0
+  const cats = new Map<string, { v: number; tipo: Mov['tipo'] }>()
+  if (porCategoria) for (const m of delMesSuyo) cats.set(m.tipo + '|' + m.categoria, { v: (cats.get(m.tipo + '|' + m.categoria)?.v ?? 0) + m.importe, tipo: m.tipo })
+  const listaCats = [...cats.entries()].map(([k, x]) => ({ cat: k.split('|')[1], ...x })).sort((a, b) => b.v - a.v)
+  const maxCat = Math.max(1, ...listaCats.map((x) => x.v))
+  const lista = todos ? delMesSuyo : delMesSuyo.slice(0, 15)
+  return (
+    <Hoja titulo={titulo} onCerrar={ui.cerrar} alta>
+      <div className="flex flex-col gap-3" data-hoja-lista>
+        <div className="rounded-[18px] bg-white px-4 py-3.5" data-lista-total>
+          <div className="text-xs font-semibold text-apagado">{cap(mesLargo(mes))}</div>
+          <div className={`num mt-0.5 text-[28px] font-extrabold tracking-tight ${t > 0 ? 'text-sube' : t < 0 ? 'text-baja' : ''}`}>{pinta(t)}</div>
+          <div className="mt-0.5 text-[13px] text-tinta2">
+            {delMesSuyo.length === 0 ? 'Nada apuntado este mes.' : delMesSuyo.length === 1 ? 'Un solo movimiento.' : `${delMesSuyo.length} movimientos.`}
+            {conDatos.length > 1 && Math.abs(media) > 0 && <> {Math.abs(t) > Math.abs(media) * 1.05 ? `${eurR(Math.abs(t) - Math.abs(media))} más que` : Math.abs(t) < Math.abs(media) * 0.95 ? `${eurR(Math.abs(media) - Math.abs(t))} menos que` : 'Más o menos como'} un mes normal ({eurR(Math.abs(media))}).</>}
+          </div>
+        </div>
+
+        {listaCats.length > 1 && (
+          <div className="rounded-[18px] bg-white px-4 py-3" data-lista-cats>
+            <div className="text-xs font-semibold text-apagado">Por categorías · toca una para verla</div>
+            <div className="mt-1 flex flex-col">
+              {listaCats.map((x) => (
+                <button key={x.tipo + x.cat} className="flex w-full items-center gap-2.5 border-linea py-2 text-left [&+&]:border-t" onClick={() => ui.hoja(<HojaLista key={x.cat} d={d} ui={ui} titulo={x.cat} mes={mes} filtro={(m) => m.tipo === x.tipo && m.categoria === x.cat} />)}>
+                  <IconoCat cfg={d.cfg} cat={x.cat} t={30} />
+                  <span className="min-w-0 flex-1"><span className="flex items-baseline justify-between gap-2"><span className="truncate text-[14px] font-semibold">{x.cat}</span><b className={`num whitespace-nowrap text-[14px] ${x.tipo === 'ingreso' ? 'text-sube' : ''}`}>{eur(x.v)}</b></span>
+                    <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-fondo"><i className={`block h-full rounded-full ${x.tipo === 'ingreso' ? 'bg-sube' : 'bg-baja'}`} style={{ width: (x.v / maxCat) * 100 + '%' }} /></span></span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="rounded-[18px] bg-white px-4 py-3.5" data-lista-meses>
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-semibold text-apagado">Mes a mes</div>
+            <button className="enlace text-[13px]" onClick={() => setLargo(!largo)}>{largo ? 'Ver 6 meses' : 'Ver 12 meses'}</button>
+          </div>
+          <div className="mt-2 flex flex-col gap-1.5">
+            {meses.map((x) => (
+              <div key={x.k} className="flex items-center gap-2 text-[13px]">
+                <span className="w-[52px] flex-none text-tinta2">{cap(mesCorto(x.k))}{x.k.slice(0, 4) !== mes.slice(0, 4) ? ' ' + x.k.slice(2, 4) : ''}</span>
+                <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-fondo"><i className={`block h-full rounded-full ${x.k !== mes ? 'bg-tinta/30' : x.t >= 0 ? 'bg-sube' : 'bg-baja'}`} style={{ width: (Math.abs(x.t) / max) * 100 + '%' }} /></span>
+                <span className="num w-[84px] flex-none text-right font-semibold">{x.n ? pinta(x.t) : '—'}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {delMesSuyo.length > 0 && (
+          <div className="rounded-[18px] bg-white px-4 py-2" data-lista-movs>
+            <div className="pt-1.5 text-xs font-semibold text-apagado">Los de {mesNombre(mes)}, del último al primero</div>
+            {lista.map((x) => <FilaMov key={x.id} d={d} ui={ui} m={x} conFecha />)}
+            {delMesSuyo.length > 15 && <button className="my-1.5 w-full rounded-[12px] bg-[#f2f5f6] py-2.5 text-[13.5px] font-semibold text-tinta2" onClick={() => setTodos(!todos)}>{todos ? 'Ver menos' : `Ver los ${delMesSuyo.length}`}</button>}
+          </div>
+        )}
+      </div>
+    </Hoja>
+  )
+}
