@@ -2,7 +2,7 @@ import { Lateral, FranjaDemo, Marca } from './components/Navegacion'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ChartPie, CreditCard, Flag, House, Info, List, PiggyBank, Plus, TrendingDown } from 'lucide-react'
 import { flushSync } from 'react-dom'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import HojaMov from './components/HojaMov'
 import { FormNube } from './components/Nube'
 import { Avisos } from './components/ui'
@@ -26,14 +26,13 @@ import Presupuesto from './pages/Presupuesto'
 import Resumen from './pages/Resumen'
 import type { Datos } from './types'
 
-/** «Gastos» reúne movimientos, presupuesto, resumen y la franja Info. */
-const GASTOS: Vista[] = ['movimientos', 'presupuesto', 'resumen', 'info']
+/** «Gastos» reúne movimientos, presupuesto, resumen y las franjas Info y Plan. */
+const GASTOS: Vista[] = ['movimientos', 'presupuesto', 'resumen', 'info', 'plan']
 const ABAJO: { id: Vista; texto: string; icono: typeof House; de: Vista[] }[] = [
   { id: 'inicio', texto: 'Inicio', icono: House, de: ['inicio', 'ajustes'] },
   { id: 'movimientos', texto: 'Gastos', icono: List, de: GASTOS },
   { id: 'ahorro', texto: 'Ahorro', icono: PiggyBank, de: ['ahorro'] },
   { id: 'deudas', texto: 'Deudas', icono: TrendingDown, de: ['deudas'] },
-  { id: 'plan', texto: 'Plan', icono: Flag, de: ['plan'] },
 ]
 /** Orden de las páginas al deslizar de lado */
 const BARRA: { id: Vista; texto: string; icono: typeof House }[] = [
@@ -212,11 +211,14 @@ export default function App() {
           {ES_DEMO && <FranjaDemo ui={ui}/>}
           {GASTOS.includes(vista) && (
             <nav className="mb-3.5 grid grid-cols-3 gap-1 rounded-2xl bg-white p-1" aria-label="Dentro de Gastos" data-subgastos>
-              {BARRA.filter((b) => GASTOS.includes(b.id) && b.id !== 'info').map((b) => (
+              {BARRA.filter((b) => GASTOS.includes(b.id) && b.id !== 'info' && b.id !== 'plan').map((b) => (
                 <button key={b.id} aria-current={vista === b.id ? 'page' : undefined} className={`rounded-xl py-2 text-[13.5px] font-semibold ${vista === b.id ? 'bg-tinta text-white' : 'text-tinta2'}`} onClick={() => { setMesVista(mesDe(hoy)); ui.ir(b.id) }}>{b.texto}</button>
               ))}
               <button aria-current={vista === 'info' ? 'page' : undefined} className={`col-span-3 flex items-center justify-center gap-1.5 rounded-xl py-2 text-[13.5px] font-semibold ${vista === 'info' ? 'bg-petroleo text-white' : 'bg-[#e8f1f4] text-petroleo'}`} onClick={() => { setMesVista(mesDe(hoy)); ui.ir('info') }} data-tira-info>
                 <Info size={16} strokeWidth={2.4} /> Info
+              </button>
+              <button aria-current={vista === 'plan' ? 'page' : undefined} className={`col-span-3 flex items-center justify-center gap-1.5 rounded-xl py-2 text-[13.5px] font-semibold ${vista === 'plan' ? 'bg-[#007c60] text-white' : 'bg-[#e6f4ee] text-[#007c60]'}`} onClick={() => { setMesVista(mesDe(hoy)); ui.ir('plan') }} data-tira-plan>
+                <Flag size={16} strokeWidth={2.4} /> Mi plan
               </button>
             </nav>
           )}
@@ -232,16 +234,16 @@ export default function App() {
       </main>
       <nav className="bottom-tabs fixed inset-x-0 bottom-0 z-10 border-t border-linea bg-white/95 px-2.5 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur" aria-label="Secciones">
         <div className="mx-auto grid max-w-[560px] grid-cols-5">
-          {ABAJO.map((b) => {
+          {ABAJO.map((b, i) => {
             const on = b.de.includes(vista)
-            return (
+            return (<Fragment key={b.id}>
+              {i === 2 && <button className="dock-add" onClick={()=>ui.mov()} aria-label="Añadir gasto o ingreso"><Plus size={25} strokeWidth={2.5}/></button>}
               <button key={b.id} aria-current={on ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 py-1.5 text-[11px] font-semibold ${on ? (b.id === 'deudas' ? 'text-[#c62828]' : 'text-tinta') : 'text-apagado'}`} onClick={() => { if (b.id !== 'inicio' && !on) setMesVista(mesDe(hoy)); ui.ir(b.id === 'movimientos' ? enGastos : b.id) }}>
                 <b.icono size={22} />
                 {b.texto}
               </button>
-            )
+            </Fragment>)
           })}
-          <button className="dock-add" onClick={()=>ui.mov()} aria-label="Añadir gasto o ingreso"><Plus size={25} strokeWidth={2.5}/></button>
         </div>
       </nav>
       {vista !== 'plan' && vista !== 'deudas' && (
