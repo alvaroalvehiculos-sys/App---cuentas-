@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie'
 import { cierreDeMes } from './lib/calc'
 import { configInicial } from './lib/config'
 import { datosDemo, ES_DEMO } from './lib/demo'
+import { cambiosFijos } from './lib/planArchivo'
 import { cifrar, descifrar, estaCifrado } from './lib/seguro'
 import type { Config, Deuda, Hito, MesPlan, Mov } from './types'
 
@@ -101,8 +102,8 @@ export async function importarArchivo(texto: string): Promise<'copia' | 'plan'> 
 const esPlan = (texto: string) => { try { const d = JSON.parse(texto); return d?.app === 'cuentas' && d.tipo === 'plan' } catch { return false } }
 
 /**
- * Archivo de «solo el plan»: cambia hitos, títulos, mes a mes, reglas y el orden y la nota de las deudas.
- * No toca movimientos, saldos, gastos fijos ni lo ya pagado de cada deuda. Solo vale si ya hay datos en el móvil.
+ * Archivo de «solo el plan»: cambia hitos, títulos, mes a mes, reglas y el orden y la nota de las deudas;
+ * si los trae, también gastos fijos y presupuestos (ver cambiosFijos). No toca movimientos, saldos ni lo ya pagado de cada deuda. Solo vale si ya hay datos en el móvil.
  */
 export async function aplicarPlan(json: string): Promise<void> {
   olvidarPasos()
@@ -119,6 +120,7 @@ export async function aplicarPlan(json: string): Promise<void> {
   if (Array.isArray(d.config?.calendario))
     cambio.calendario = d.config.calendario.map((m: MesPlan) => ({ ...m, pagos: (m.pagos ?? []).flatMap((x) => { const id = idDe(x.d); return id ? [{ ...x, d: id }] : [] }) }))
   if (Array.isArray(d.config?.reglas)) cambio.reglas = d.config.reglas
+  Object.assign(cambio, cambiosFijos(actual, d.config ?? {}))
   if (!Object.keys(cambio).length && !d.config?.planTitulo && !Array.isArray(d.deudas)) throw new Error('El plan viene vacío')
   for (const k of ['planTitulo', 'planSub'] as const) if (typeof d.config?.[k] === 'string') cambio[k] = d.config[k]
   await db.transaction('rw', db.deudas, db.ajustes, async () => {

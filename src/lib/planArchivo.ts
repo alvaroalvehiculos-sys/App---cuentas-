@@ -1,4 +1,4 @@
-import type { Deuda } from '../types'
+import type { Config, Deuda, Fijo } from '../types'
 
 /** Marca tras la que va el plan (JSON en base64) dentro de un PDF preparado para la app */
 export const MARCA_PLAN = 'CUENTAS-PLAN:'
@@ -58,4 +58,50 @@ Dámelo de una de estas dos formas:
 2) Dentro del propio PDF del plan: al terminar de generar el PDF, añade al final del archivo (después de %%EOF) una línea nueva con
 %${MARCA_PLAN}<el JSON en UTF-8 codificado en base64, todo en una línea>
 Así adjunto el PDF en la app y se configura solo.`
+}
+
+/**
+ * Lo que un plan puede cambiar además del plan en sí:
+ * - "fijos": gastos fijos por su id. Si ya está, se cambian solo los campos que vienen (null borra el campo);
+ *   si no está, se añade (necesita n, a y cat). Con "quitar": true se quita. Los que no vienen no se tocan.
+ * - "presupuestos": { "nombre de la categoría": euros al mes } para el día a día.
+ * Si un gasto fijo trae una categoría que no existe, se crea como categoría de gastos fijos.
+ */
+export function cambiosFijos(actual: Config, cfg: { fijos?: unknown; presupuestos?: unknown }): Partial<Config> {
+  const cambio: Partial<Config> = {}
+  const llano = (t: unknown) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
+  let categorias = actual.categorias
+  if (Array.isArray(cfg.fijos)) {
+    let fijos = [...actual.fijos]
+    for (const raw of cfg.fijos as Record<string, unknown>[]) {
+      const id = typeof raw?.id === 'string' ? raw.id : ''
+      if (!id) throw new Error('Cada gasto fijo del plan necesita su "id"')
+      const i = fijos.findIndex((f) => f.id === id)
+      if (raw.quitar) { if (i >= 0) fijos.splice(i, 1); continue }
+      const base: Record<string, unknown> = i >= 0 ? { ...fijos[i] } : { id }
+      for (const [k, v] of Object.entries(raw)) {
+        if (k === 'quitar' || k === 'id') continue
+        if (v === null) delete base[k]
+        else base[k] = v
+      }
+      if (typeof base.n !== 'string' || !base.n.trim() || typeof base.a !== 'number' || !(base.a >= 0) || typeof base.cat !== 'string' || !base.cat.trim())
+        throw new Error(`Al gasto fijo «${id}» le falta el nombre, el importe o la categoría`)
+      if (!categorias.some((c) => c.tipo === 'gasto' && llano(c.n) === llano(base.cat))) {
+        categorias = [...categorias, { n: String(base.cat), tipo: 'gasto', ic: 'receipt', c: '#64748b', fx: true }]
+      }
+      if (i >= 0) fijos[i] = base as unknown as Fijo
+      else fijos = [...fijos, base as unknown as Fijo]
+    }
+    cambio.fijos = fijos
+  }
+  if (cfg.presupuestos && typeof cfg.presupuestos === 'object') {
+    for (const [n, v] of Object.entries(cfg.presupuestos as Record<string, unknown>)) {
+      if (typeof v !== 'number' || !(v >= 0)) throw new Error(`El presupuesto de «${n}» tiene que ser un número de euros`)
+      const j = categorias.findIndex((c) => c.tipo === 'gasto' && llano(c.n) === llano(n))
+      if (j < 0) throw new Error(`No hay ninguna categoría «${n}» en la app`)
+      categorias = categorias.map((c, k) => (k === j ? { ...c, b: v || undefined } : c))
+    }
+  }
+  if (categorias !== actual.categorias) cambio.categorias = categorias
+  return cambio
 }
