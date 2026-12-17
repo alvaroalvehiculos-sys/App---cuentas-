@@ -64,6 +64,11 @@ input, select, textarea {
   to { transform: translateY(0); opacity: 1; }
 }
 .animar-subir { animation: subir 0.2s ease-out; }
+/* Tarjetas en modo ordenar: tiemblan un poco, como los iconos del iPhone */
+@keyframes temblar { 0%, 100% { transform: rotate(-0.6deg); } 50% { transform: rotate(0.6deg); } }
+.animar-temblar { animation: temblar 0.28s ease-in-out infinite; }
+.animar-temblar:nth-child(2n) { animation-delay: -0.14s; }
+@media (prefers-reduced-motion: reduce) { .animar-temblar { animation: none; } }
 
 /* En iPhone los campos de fecha y de mes tienen un ancho propio y se salían de la pantalla */
 input[type='month'], input[type='date'] {

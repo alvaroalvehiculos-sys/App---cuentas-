@@ -160,12 +160,14 @@ export default function App() {
     if (idx < 0 || hoja || e.touches.length !== 1) return
     const t = e.touches[0]
     // No en los bordes (ahí manda el gesto de «atrás» del móvil) ni sobre cosas que ya se mueven de lado
-    if (t.clientX < 20 || t.clientX > window.innerWidth - 20 || (e.target as HTMLElement).closest('.overflow-x-auto, input, textarea, select')) return
+    if (t.clientX < 20 || t.clientX > window.innerWidth - 20 || (e.target as HTMLElement).closest('.overflow-x-auto, input, textarea, select, [data-tablero-editando]')) return
     gesto.current = { x: t.clientX, y: t.clientY, t: Date.now(), modo: null, dx: 0 }
   }
   const alMover = (e: React.TouchEvent) => {
     const g = gesto.current, el = pista.current
     if (!g || !el) return
+    // Si se acaba de coger una tarjeta para ordenarla, no se cambia de página
+    if (document.querySelector('[data-tablero-editando]')) { gesto.current = null; return }
     let dx = e.touches[0].clientX - g.x
     const dy = e.touches[0].clientY - g.y
     if (!g.modo) {

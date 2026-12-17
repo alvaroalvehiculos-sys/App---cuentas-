@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Download, PiggyBank } from 'lucide-react'
 import { BarraMes, Cabecera, HojaLista, Plegable, TituloTarjeta } from '../components/filas'
+import { Tablero, type Pieza } from '../components/Tablero'
+import { widgetsResumen } from '../components/Widgets'
 import type { Mov } from '../types'
 import { avisar, Barra, IconoCat, Segmentos, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
@@ -144,12 +146,8 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
   const W = 320, H = 170, L = 38, B = 24, T = 8, cw = (W - L) / 6, bw = Math.min(14, cw / 3.2)
   const y = (v: number) => T + (H - T - B) * (1 - v / tope)
 
-  return (
-    <div className="flex flex-col gap-3.5">
-      <Cabecera sobre="Cómo va el mes y los anteriores" titulo="Resumen" />
-      {selector}
-      <BarraMes ui={ui} />
-      {cierre && (
+  const piezas: Pieza[] = [
+    { id: 'r-cierre', titulo: 'Así fue el mes', desc: 'Lo que entró, lo que salió y si se cumplió el plan. Sale en los meses ya acabados.', el: cierre ? (
         <div className="tarjeta" data-cierre>
           <TituloTarjeta derecha={<span className={`pildora ${cierre.balance >= 0 ? 'bg-sube/10 text-sube' : 'bg-baja/10 text-baja'}`}>{cierre.balance >= 0 ? 'Mes en positivo' : 'Mes en negativo'}</span>}>Así fue {mesNombre(k)}</TituloTarjeta>
           <div className="grid grid-cols-3 gap-2 text-center">
@@ -165,8 +163,8 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
             {cierre.fijos.n > 0 && <Punto ok={cierre.fijos.pagados === cierre.fijos.n}>{cierre.fijos.pagados === cierre.fijos.n ? 'Todos los gastos fijos pagados.' : `Gastos fijos: ${cierre.fijos.pagados} de ${cierre.fijos.n} marcados como pagados.`}</Punto>}
           </ul>
         </div>
-      )}
-      {sd && (() => {
+      ) : null },
+    { id: 'r-saldo', titulo: 'La conjunta, día a día', desc: 'Gráfica de lo que había en la cuenta conjunta cada día del mes.', el: sd ? (() => {
         const W2 = 320, H2 = 120, P = 6
         const lo = Math.min(sd.min.saldo, 0), hi = Math.max(sd.max.saldo, lo + 1)
         const n = sd.puntos.length
@@ -190,8 +188,8 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
             </div>
           </Plegable>
         )
-      })()}
-      <div className="tarjeta">
+      })() : null },
+    { id: 'r-dinero', titulo: 'En qué se va el dinero', desc: 'El círculo de colores con lo que más se lleva el mes.', el: <div className="tarjeta">
         <TituloTarjeta>En qué se va el dinero</TituloTarjeta>
         {!total ? <Vacio>Sin gastos en {mesLargo(k)}.</Vacio> : (
           <div className="flex items-center gap-4">
@@ -214,8 +212,8 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
             </div>
           </div>
         )}
-      </div>
-      {antes > 0 && ahora > 0 && (
+      </div> },
+    { id: 'r-compara', titulo: 'Frente al mes anterior', desc: 'El día a día de este mes comparado con el anterior a estas alturas.', el: antes > 0 ? ahora > 0 && (
         <Plegable id="r-compara" titulo={`Frente a ${mesNombre(moverMes(k, -1))}`} resumen={<>En el día a día, <b className={ahora <= antes ? 'text-sube' : 'text-baja'}>{ahora <= antes ? eurR(antes - ahora) + ' menos' : eurR(ahora - antes) + ' más'}</b>{esEsteMes ? ' a estas alturas' : ''}.</>}>
           <p className="text-[15px] leading-snug text-tinta2">
             En el día a día lleváis <b className="num text-tinta">{eurR(ahora)}</b>{esEsteMes ? ' a día ' + Number(dia) : ''}. {mesLargo(moverMes(k, -1)).split(' ')[0].replace(/^./, (c) => c.toUpperCase())} {esEsteMes ? 'a estas alturas iba' : 'fueron'} <b className="num text-tinta">{eurR(antes)}</b>:{' '}
@@ -231,8 +229,8 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
             ))}
           </div>
         </Plegable>
-      )}
-      {cfg.personas.length > 1 && totalQuien > 0 && (
+      ) : null },
+    { id: 'r-quien', titulo: 'Quién lo ha apuntado', desc: 'Qué parte del día a día ha apuntado cada uno.', el: cfg.personas.length > 1 ? totalQuien > 0 && (
         <Plegable id="r-quien" titulo="Quién lo ha apuntado" resumen={porQuien.map((x) => `${x.p} ${Math.round((x.v / totalQuien) * 100)}%`).join(' · ')}>
           <div className="flex h-3 overflow-hidden rounded-full bg-fondo">
             {porQuien.map((x, i) => <i key={x.p} style={{ width: `${(x.v / totalQuien) * 100}%`, background: i ? '#e07a1f' : '#0d5c73' }} />)}
@@ -244,8 +242,8 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
           </div>
           <p className="nota mt-2">Sin contar los gastos fijos.</p>
         </Plegable>
-      )}
-      <Plegable id="r-meses" titulo="Últimos 6 meses" resumen="Ingresos y gastos, mes a mes">
+      ) : null },
+    { id: 'r-meses', titulo: 'Últimos 6 meses', desc: 'Barras de ingresos y gastos de los últimos seis meses.', el: <Plegable id="r-meses" titulo="Últimos 6 meses" resumen="Ingresos y gastos, mes a mes">
         {!max ? <Vacio>Cuando apuntéis movimientos veréis aquí la evolución.</Vacio> : (
           <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="Ingresos y gastos de los últimos seis meses">
             {[0, 1, 2, 3].map((i) => {
@@ -266,8 +264,8 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
           </svg>
         )}
         <div className="mt-2 flex gap-3.5 text-xs text-tinta2"><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[3px] bg-sube" />Ingresos</span><span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-[3px] bg-baja" />Gastos</span></div>
-      </Plegable>
-      {anual.meses > 1 && (
+      </Plegable> },
+    { id: 'r-anual', titulo: 'Lo que va de año', desc: 'Lo que ha entrado y salido este año y en qué se va más.', el: anual.meses > 1 ? (
         <Plegable id="r-anual" titulo={`Lo que va de ${anio}`} resumen={<>Ha entrado {eurR(anual.ingresos)} y ha salido {eurR(anual.gastos)}</>}>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-[14px] bg-[#f2f5f6] px-1.5 py-2.5"><div className="text-[11.5px] font-semibold text-apagado">Ha entrado</div><b className="num block text-[15px] text-sube">{eurR(anual.ingresos)}</b></div>
@@ -285,8 +283,8 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
           </div>
           <p className="nota mt-2.5">Cuenta los {anual.meses} meses de {anio} que tenéis apuntados.</p>
         </Plegable>
-      )}
-      {desde && (desde.deudaPagada > 0 || desde.apartado > 0) && (
+      ) : null },
+    { id: 'r-desde', titulo: 'Desde que empezasteis', desc: 'Deuda quitada y ahorro apartado desde el principio.', el: desde ? (desde.deudaPagada > 0 || desde.apartado > 0) && (
         <Plegable id="r-desde" titulo="Desde que empezasteis" resumen={<>Deuda quitada {eurR(desde.deudaPagada)} · ahorro {eurR(desde.apartado)}</>}>
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-[14px] bg-[#e6f5ef] px-3 py-3"><div className="text-xs font-semibold text-tinta2">Deuda quitada</div><b className="num mt-0.5 block text-[22px] font-extrabold tracking-tight text-sube">{eurR(desde.deudaPagada)}</b>{desde.deudaIni > 0 && <div className="text-xs text-tinta2">el {Math.round((desde.deudaPagada / desde.deudaIni) * 100)}% del total</div>}</div>
@@ -294,11 +292,20 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
           </div>
           <p className="nota mt-2.5">Lleváis {desde.meses === 1 ? '1 mes' : `${desde.meses} meses`} apuntando, desde el {fechaCorta(desde.primero)} de {desde.primero.slice(0, 4)}.</p>
         </Plegable>
-      )}
-      <button className="flex items-center gap-3 rounded-[22px] bg-white p-4 text-left" onClick={() => ui.ir('ahorro')} data-ahorro>
+      ) : null },
+    { id: 'r-ahorro', titulo: 'Ahorro', desc: 'Lo ahorrado y lo que falta para el siguiente objetivo.', el: <button className="flex items-center gap-3 rounded-[22px] bg-white p-4 text-left" onClick={() => ui.ir('ahorro')} data-ahorro>
         <span className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-sube/10 text-sube"><PiggyBank size={24} /></span>
         <span className="min-w-0 flex-1"><b className="block text-[15px]">Ahorro: <span className="num">{eur(ah.total)}</span></b><span className="block text-[13px] text-tinta2">{siguiente ? `Faltan ${eurR(siguiente.falta)} para los ${eurR(siguiente.o)}` : '¡Objetivos conseguidos!'} · ver más</span></span>
-      </button>
+      </button> },
+    ...widgetsResumen(d, ui, k),
+  ]
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <Cabecera sobre="Cómo va el mes y los anteriores" titulo="Resumen" />
+      {selector}
+      <BarraMes ui={ui} />
+      <Tablero clave="tablero-resumen" piezas={piezas} />
       <button className="btn-oscuro" onClick={() => { if (!movs.length) return avisar('Aún no hay movimientos'); descargar(`Cuentas ${ui.hoy}.xlsx`, aExcel(movs, (p) => nombrePago(cfg, p)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') }}><Download size={20} />Descargar para Excel</button>
       <p className="nota px-1">Baja todos los movimientos en una hoja de Excel (también se abre con Numbers): los ingresos en verde y los gastos en rojo claro.</p>
     </div>
