@@ -8,6 +8,7 @@ import { estadoDeudas, planDeudas, saldoCuenta } from '../lib/calc'
 import { aTexto, cap, eurR, mesDe, mesLargo, mesNombre, parseImporte } from '../lib/fmt'
 import { mesesEntre, ritmoDeudas, simularPlan } from '../lib/vista'
 import type { Hito, MesPlan } from '../types'
+import { Tablero, type Pieza } from '../components/Tablero'
 
 export default function Plan({ d, ui }: Props) {
   const { cfg } = d
@@ -79,9 +80,8 @@ export default function Plan({ d, ui }: Props) {
       />,
     )
 
-  return (
-    <div className="flex flex-col gap-3.5">
-      <Cabecera sobre="Vuestro camino a la libertad financiera" titulo="Plan de saneamiento" />
+  const piezas: Pieza[] = [
+    { id: "pl-meta", titulo: "La meta", desc: "La meta del plan y lo que queda por pagar.", el: <>
       <button className="rounded-[22px] bg-gradient-to-br from-tinta to-[#134b5c] p-[18px] text-left text-white" onClick={hojaMeta}>
         <div className="text-[12.5px] font-semibold text-[#9fc0c9]">La meta</div>
         <div className="mb-0.5 mt-1 text-2xl font-extrabold tracking-tight">{cfg.planTitulo || 'Toca para escribir vuestra meta'}</div>
@@ -89,8 +89,8 @@ export default function Plan({ d, ui }: Props) {
         <div className="mb-2 mt-3.5 h-2.5 overflow-hidden rounded-md bg-white/10"><i className="block h-full rounded-md bg-[#5be0b5]" style={{ width: `${pct * 100}%` }} /></div>
         <div className="flex justify-between text-[12.5px] text-[#cfe1e5]"><span>Pagado <b className="text-white">{eurR(ds.pagado)}</b></span><span>Queda <b className="text-white">{eurR(ds.queda)}</b></span></div>
       </button>
-
-      {pd && (
+      </> },
+    { id: "pl-mes", titulo: "Este mes según el plan", desc: "Lo que toca pagar este mes según el plan.", el: pd ? (
         <div className="tarjeta" data-estemes>
           <TituloTarjeta derecha={<span className={`pildora ${pd.atrasado ? 'bg-aviso/10 text-aviso' : 'bg-sube/10 text-sube'}`}>{pd.atrasado ? `${eurR(-pd.diferencia)} por detrás` : pd.diferencia > 0.005 ? `${eurR(pd.diferencia)} por delante` : pd.faltaTotal <= 0 && pd.toca.length ? 'Mes cumplido' : 'Al día'}</span>}>{cap(mesNombre(mes))} según el plan</TituloTarjeta>
           {!pd.toca.length && <p className="text-sm leading-snug text-tinta2">{pd.actual?.nota || 'Este mes el plan no tiene pagos de deuda.'}</p>}
@@ -112,9 +112,8 @@ export default function Plan({ d, ui }: Props) {
             </div>
           )}
         </div>
-      )}
-
-      {(base || (ritmo && ritmo.media > 0)) && (
+      ) : null },
+    { id: "pl-ritmo", titulo: "Cómo vais de verdad", desc: "El ritmo real y qué pasa si ponéis más cada mes.", el: (base || (ritmo && ritmo.media > 0)) ? (
         <Plegable id="p-vivo" titulo="Cómo vais de verdad" derecha={difRitmo != null && ritmo!.media > 0 ? <span className={`pildora ${difRitmo > 0 ? 'bg-aviso/10 text-aviso' : 'bg-sube/10 text-sube'}`}>{difRitmo > 0 ? `${nMeses(difRitmo)} más tarde` : difRitmo < 0 ? `${nMeses(-difRitmo)} antes` : 'Como el plan'}</span> : undefined} resumen={ritmo && ritmo.media > 0 ? <>Pagáis unos {eurR(ritmo.media)} al mes{ritmo.fin && ritmo.queda > 0 ? <> · acabáis en {mesNombre(ritmo.fin)} de {ritmo.fin.slice(0, 4)}</> : ''}</> : 'Probad qué pasa si ponéis más cada mes'}>
           {ritmo && ritmo.media > 0 ? (
             <p className="text-[15px] leading-snug text-tinta2" data-ritmo>
@@ -141,8 +140,8 @@ export default function Plan({ d, ui }: Props) {
             </div>
           )}
         </Plegable>
-      )}
-
+      ) : null },
+    { id: "pl-mesames", titulo: "Mes a mes", desc: "El calendario de pagos de cada mes.", el: <>
       <div className="tarjeta" data-mesames>
         <TituloTarjeta derecha={<button className="enlace flex items-center gap-1" onClick={() => hojaMes()}><Plus size={16} />Añadir mes</button>}>Mes a mes</TituloTarjeta>
         {!pd && <Vacio>Poned aquí el calendario del plan: qué deuda se paga cada mes y cuánto. La app os dirá si vais al día.</Vacio>}
@@ -159,7 +158,8 @@ export default function Plan({ d, ui }: Props) {
         {pd && pd.meses.length > visibles.length && <button className="btn-gris mt-2 !min-h-11" onClick={() => setTodos(true)}>Ver los {pd.meses.length} meses</button>}
         {pd && todos && <button className="btn-gris mt-2 !min-h-11" onClick={() => setTodos(false)}>Ver solo los próximos</button>}
       </div>
-
+      </> },
+    { id: "pl-hitos", titulo: "Hitos", desc: "Las metas del camino.", el: <>
       <Plegable id="p-hitos" titulo="Hitos" derecha={<button className="enlace flex items-center gap-1" onClick={() => hojaHito()}><Plus size={16} />Añadir</button>} resumen={siguiente ? <>Lo siguiente: <b className="text-tinta">{siguiente.t}</b> · {mesLargo(siguiente.m).toLowerCase()}</> : hitos.length ? 'Todos cumplidos' : 'Los pasos del plan'}>
         {!hitos.length && <Vacio>Poned aquí los pasos del plan: «en marzo, primera deuda pagada», «en septiembre, colchón de 1.500 €»…</Vacio>}
         <div className="mt-1.5">
@@ -179,7 +179,8 @@ export default function Plan({ d, ui }: Props) {
           })}
         </div>
       </Plegable>
-
+      </> },
+    { id: "pl-orden", titulo: "Orden de las deudas", desc: "En qué orden se pagan las deudas.", el: <>
       <Plegable id="p-orden" titulo="Orden de las deudas" derecha={<button className="enlace" onClick={() => ui.ir('deudas')}>Ver deudas</button>} resumen={ds.siguiente ? <>Ahora toca: <b className="text-tinta">{ds.siguiente.nombre}</b></> : `${ds.lista.length} deudas`}>
         {!ds.lista.length && <Vacio>Sin deudas apuntadas.</Vacio>}
         {ds.lista.map((x, i) => (
@@ -189,13 +190,15 @@ export default function Plan({ d, ui }: Props) {
           </div>
         ))}
       </Plegable>
-
+      </> },
+    { id: "pl-cada", titulo: "Cada mes", desc: "Lo que se aparta y los límites del día a día.", el: <>
       <Plegable id="p-cada" titulo="Cada mes" resumen="Lo que se aparta y los límites del día a día">
         {ahorro > 0 && <Renglon a="Ahorro, lo primero (pagaros a vosotros)" b={eurR(ahorro)} />}
         {diario.map((c) => <Renglon key={c.n} a={c.n} b={eurR(c.b!)} />)}
         <Renglon a="Todo lo que sobre" b={ds.queda > 0 ? 'a deudas' : 'a ahorro'} />
       </Plegable>
-
+      </> },
+    { id: "pl-reglas", titulo: "Las reglas", desc: "Las reglas para no salirse del camino.", el: <>
       <Plegable id="p-reglas" titulo="Las reglas" derecha={<button className="enlace" onClick={hojaReglas}>Cambiar</button>} resumen={`${cfg.reglas.length} reglas para no salirse del camino`}>
         <ol>
           {cfg.reglas.map((r, i) => {
@@ -209,6 +212,13 @@ export default function Plan({ d, ui }: Props) {
           })}
         </ol>
       </Plegable>
+      </> },
+  ]
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <Cabecera sobre="Vuestro camino a la libertad financiera" titulo="Plan de saneamiento" />
+      <Tablero pagina="plan" d={d} ui={ui} piezas={piezas} />
     </div>
   )
 }

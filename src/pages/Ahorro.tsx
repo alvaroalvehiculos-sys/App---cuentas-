@@ -8,6 +8,7 @@ import { cambiarConfig } from '../db'
 import { ordenDesc, pasoBonito, ponerSaldo, saldoCuenta } from '../lib/calc'
 import { aTexto, eur, eurR, fechaCorta, mesCorto, mesDe, mesNombre, moverMes, parseImporte } from '../lib/fmt'
 import { historiaAhorro, mesesEntre, ritmoAhorro } from '../lib/vista'
+import { Tablero, type Pieza } from '../components/Tablero'
 
 export default function Ahorro({ d, ui }: Props) {
   const { cfg, movs } = d
@@ -70,9 +71,8 @@ export default function Ahorro({ d, ui }: Props) {
   const W = 320, H = 150, L = 38, B = 24, T = 8, cw = (W - L) / 6
   const y = (v: number) => T + (H - T - B) * (1 - v / tope)
 
-  return (
-    <div className="flex flex-col gap-3.5">
-      <Cabecera sobre="Lo que vais guardando" titulo="Ahorro" />
+  const piezas: Pieza[] = [
+    { id: "a-total", titulo: "Lo ahorrado", desc: "La tarjeta verde con todo lo ahorrado.", el: <>
       <div className="rounded-3xl bg-gradient-to-br from-[#0b6b52] to-[#0d2b36] p-5 text-white" data-ahorro-total>
         <div className="flex items-center gap-2 text-[13px] text-[#bfe6d8]"><PiggyBank size={18} />Ahorrado</div>
         <div className="num mb-2.5 mt-1 text-[40px] font-extrabold leading-none tracking-tight">{eur(a.total)}</div>
@@ -84,8 +84,11 @@ export default function Ahorro({ d, ui }: Props) {
           ? <div className="mt-3.5 rounded-2xl bg-white/10 px-3.5 py-3 text-[14.5px] leading-snug">Os faltan <b>{eurR(a.siguiente.falta)}</b> para los {eurR(a.siguiente.o)}.{a.llega && <> A vuestro ritmo, llegáis en <b>{mesNombre(a.llega)} de {a.llega.slice(0, 4)}</b>.</>}</div>
           : <div className="mt-3.5 rounded-2xl bg-white/10 px-3.5 py-3 text-[14.5px] font-bold">¡Todos los objetivos conseguidos!</div>}
       </div>
+      </> },
+    { id: "a-apartar", titulo: "Apartar dinero", desc: "El botón para apuntar dinero al ahorro.", el: <>
       <button className="btn-verde" onClick={() => ui.mov(null, { tipo: 'gasto', cat: catAhorro })} data-apartar><Plus size={20} />Apartar dinero</button>
-
+      </> },
+    { id: "a-objetivos", titulo: "Objetivos", desc: "Los objetivos de ahorro y lo que falta para cada uno.", el: <>
       <div className="tarjeta" data-objetivos>
         <TituloTarjeta derecha={<button className="enlace" onClick={hojaObjetivos}>Cambiar</button>}>Objetivos</TituloTarjeta>
         <div className="flex flex-col gap-3.5">
@@ -101,7 +104,8 @@ export default function Ahorro({ d, ui }: Props) {
           ))}
         </div>
       </div>
-
+      </> },
+    { id: "a-ritmo", titulo: "Ritmo de ahorro", desc: "Lo apartado cada mes y cuándo llegaréis al siguiente objetivo.", el: <>
       <div className="tarjeta" data-ritmo-ahorro>
         <TituloTarjeta derecha={a.esteMes > 0 ? <span className="pildora bg-sube/10 text-sube">Este mes: {eurR(a.esteMes)}</span> : <span className="pildora bg-aviso/10 text-aviso">Este mes: aún nada</span>}>Mes a mes</TituloTarjeta>
         {!max ? <Vacio>Cuando apartéis dinero (categoría {catAhorro}) veréis aquí cuánto guardáis cada mes.</Vacio> : (
@@ -124,9 +128,11 @@ export default function Ahorro({ d, ui }: Props) {
         {a.media > 0 && <p className="mt-2 text-[14px] leading-snug text-tinta2">{a.n === 1 ? 'El mes pasado apartasteis' : `De media apartáis`} <b className="num text-tinta">{eurR(a.media)}{a.n > 1 ? ' al mes' : ''}</b>.</p>}
         {a.previsto != null && <p className="mt-1.5 text-[14px] leading-snug text-tinta2">Según el plan, a final de {mesNombre(mes)} deberíais tener <b className="num text-tinta">{eurR(a.previsto)}</b>: {a.total >= a.previsto - 0.005 ? <b className="text-sube">ya estáis ahí ✓</b> : <b className="text-aviso">faltan {eurR(a.previsto - a.total)}</b>}.</p>}
       </div>
-
+      </> },
+    { id: "a-crecido", titulo: "Cómo ha crecido", desc: "La gráfica de cómo ha crecido el ahorro desde el principio.", el: <>
       <Crecido d={d} ui={ui} />
-
+      </> },
+    { id: "a-datos", titulo: "En números", desc: "Este mes, este año, la media y el mejor mes.", el: <>
       <div className="tarjeta" data-ahorro-datos>
         <TituloTarjeta>En números</TituloTarjeta>
         <div className="grid grid-cols-2 gap-2">
@@ -137,11 +143,19 @@ export default function Ahorro({ d, ui }: Props) {
         </div>
         <p className="mt-3 text-[14px] leading-snug text-tinta2">Desde que apuntáis habéis apartado <b className="num text-tinta">{eurR(siempre)}</b> en {reales.length === 1 ? '1 vez' : `${reales.length} veces`}.</p>
       </div>
-
+      </> },
+    { id: "a-movs", titulo: "Últimas aportaciones", desc: "Lo último que habéis apartado.", el: <>
       <Plegable id="a-movs" titulo="Últimas aportaciones" resumen={suyos.length ? `La última: ${eur(suyos[0].importe)}` : 'Todavía ninguna'}>
         {suyos.length ? suyos.slice(0, 30).map((m) => <FilaMov key={m.id} d={d} ui={ui} m={m} conFecha />) : <div className="pb-1.5 pt-1 text-sm text-apagado">Todavía no habéis apartado nada.</div>}
       </Plegable>
-      {cuenta && <button className="btn-claro" onClick={hojaSaldo}>Corregir lo que hay ahorrado</button>}
+      </> },
+    { id: "a-corregir", titulo: "Corregir lo ahorrado", desc: "El botón para poner a mano lo que hay en la cuenta de ahorro.", el: cuenta ? <button className="btn-claro" onClick={hojaSaldo}>Corregir lo que hay ahorrado</button> : null },
+  ]
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <Cabecera sobre="Lo que vais guardando" titulo="Ahorro" />
+      <Tablero pagina="ahorro" d={d} ui={ui} piezas={piezas} />
       <p className="nota px-1">{a.sinPoner ? 'Pon primero lo que hay hoy en la cuenta de ahorro con el botón de arriba. Después sube solo cada vez que apartáis dinero.' : 'Sube solo cada vez que apartáis dinero: con el botón verde o marcando el ahorro como pagado en Presupuesto.'}</p>
     </div>
   )

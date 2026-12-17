@@ -8,6 +8,7 @@ import { estadoDeudas, ordenDesc, pasoBonito, type EstadoDeuda } from '../lib/ca
 import { aTexto, eur, eurR, fechaCorta, mesCorto, mesDe, mesNombre, moverMes, parseImporte } from '../lib/fmt'
 import { finPorDeuda, ritmoDeudas, simularPlan } from '../lib/vista'
 import type { Deuda, Mov } from '../types'
+import { Tablero, type Pieza } from '../components/Tablero'
 
 export default function Deudas({ d, ui }: Props) {
   const ds = estadoDeudas(d.deudas, d.movs, ui.hoy)
@@ -71,9 +72,8 @@ export default function Deudas({ d, ui }: Props) {
       </Hoja>,
     )
   let puesto = 0
-  return (
-    <div className="flex flex-col gap-3.5">
-      <Cabecera sobre="Lo que debéis y cuánto queda" titulo="Deudas" />
+  const piezas: Pieza[] = [
+    { id: "d-total", titulo: "Lo que debéis", desc: "La tarjeta roja con todo lo que queda por pagar.", el: <>
       <div className="rounded-3xl bg-gradient-to-br from-[#d32f2f] to-[#5a0d0d] p-5 text-white" data-deudas-total>
         <div className="flex items-center gap-2 text-[13px] text-[#ffd0cc]"><TrendingDown size={18} />Debéis todavía</div>
         <div className="num mb-2.5 mt-1 text-[40px] font-extrabold leading-none tracking-tight" data-total>{eur(ds.queda)}</div>
@@ -83,8 +83,9 @@ export default function Deudas({ d, ui }: Props) {
           ? <div className="mt-3.5 rounded-2xl bg-white/10 px-3.5 py-3 text-[14.5px] font-bold">¡Cero deudas! Ya no debéis nada.</div>
           : <div className="mt-3.5 rounded-2xl bg-white/10 px-3.5 py-3 text-[14.5px] leading-snug" data-deudas-fin>{ds.siguiente ? <>La siguiente en caer: <b>{ds.siguiente.nombre}</b> (quedan {eurR(ds.siguiente.queda)}).</> : <>Lo que queda baja solo con sus cuotas.</>}{fin && <> A este ritmo, sin deudas en <b>{mesNombre(fin)} de {fin.slice(0, 4)}</b>.</>}</div>)}
       </div>
-      {pendientes.length > 0 && <button className="btn bg-[#c62828] text-white" onClick={elegir} data-pagar-deuda><Plus size={20} />Apuntar un pago</button>}
-
+      </> },
+    { id: "d-pagar", titulo: "Apuntar un pago", desc: "El botón para apuntar un pago a una deuda.", el: pendientes.length > 0 ? <button className="btn bg-[#c62828] text-white" onClick={elegir} data-pagar-deuda><Plus size={20} />Apuntar un pago</button> : null },
+    { id: "d-lista", titulo: "Las deudas", desc: "Cada deuda con su barra de lo pagado.", el: <>
       {!ds.lista.length && <div className="rounded-[22px] bg-white"><Vacio>No hay deudas apuntadas.</Vacio></div>}
       {ds.lista.map((x) => {
         const hecha = x.queda <= 0
@@ -105,7 +106,8 @@ export default function Deudas({ d, ui }: Props) {
         )
       })}
       {ds.lista.length > 0 && <p className="nota -mt-1 px-1">En cada barra, lo rojo es lo que todavía debéis y lo verde lo que ya habéis quitado.</p>}
-
+      </> },
+    { id: "d-ritmo", titulo: "Pagado mes a mes", desc: "La gráfica de lo pagado cada mes.", el: <>
       <div className="tarjeta" data-ritmo-deudas>
         <TituloTarjeta derecha={esteMes > 0 ? <span className="pildora bg-sube/10 text-sube">Este mes: {eurR(esteMes)}</span> : <span className="pildora bg-[#c62828]/10 text-[#c62828]">Este mes: aún nada</span>}>Pagado mes a mes</TituloTarjeta>
         {!max ? <Vacio>Cuando apuntéis pagos de deudas veréis aquí cuánto quitáis cada mes.</Vacio> : (
@@ -127,7 +129,8 @@ export default function Deudas({ d, ui }: Props) {
         )}
         {media > 0 && <p className="mt-2 text-[14px] leading-snug text-tinta2">{completos.length === 1 ? 'El mes pasado quitasteis' : 'De media quitáis'} <b className="num text-tinta">{eurR(media)}{completos.length > 1 ? ' al mes' : ''}</b> de deuda.</p>}
       </div>
-
+      </> },
+    { id: "d-datos", titulo: "En números", desc: "Lo pagado este mes, la media y el mejor mes.", el: <>
       <div className="tarjeta" data-deudas-datos>
         <TituloTarjeta>En números</TituloTarjeta>
         <div className="grid grid-cols-2 gap-2">
@@ -138,11 +141,21 @@ export default function Deudas({ d, ui }: Props) {
         </div>
         <p className="mt-3 text-[14px] leading-snug text-tinta2">Deudas vivas: <b className="num text-tinta">{pendientes.length}</b> de {ds.lista.length}. Ya habéis quitado <b className="num text-tinta">{eurR(ds.pagado)}</b> y quedan <b className="num text-[#c62828]">{eurR(ds.queda)}</b>.</p>
       </div>
-
+      </> },
+    { id: "d-movs", titulo: "Últimos pagos", desc: "Lo último que habéis pagado de deudas.", el: <>
       <Plegable id="d-movs" titulo="Últimos pagos de deudas" resumen={todos.length ? `El último: ${eur(todos[0].importe)}` : 'Todavía ninguno'}>
         {todos.length ? todos.slice(0, 30).map((m) => <FilaMov key={m.id} d={d} ui={ui} m={m} conFecha />) : <div className="pb-1.5 pt-1 text-sm text-apagado">Todavía no habéis apuntado pagos.</div>}
       </Plegable>
+      </> },
+    { id: "d-anadir", titulo: "Añadir otra deuda", desc: "El botón para añadir una deuda nueva.", el: <>
       <button className="btn-claro" onClick={() => ui.hoja(<HojaDeuda d={d} ui={ui} />)}><Plus size={20} />Añadir otra deuda</button>
+      </> },
+  ]
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <Cabecera sobre="Lo que debéis y cuánto queda" titulo="Deudas" />
+      <Tablero pagina="deudas" d={d} ui={ui} piezas={piezas} />
       <p className="nota px-1">Toca una deuda para apuntar lo que habéis pagado: se resta de la deuda y del saldo. Los préstamos con cuota fija bajan solos cada vez que marcáis sus cuotas como pagadas en Presupuesto.</p>
     </div>
   )

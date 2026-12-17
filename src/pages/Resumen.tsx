@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Download, PiggyBank } from 'lucide-react'
 import { BarraMes, Cabecera, HojaLista, Plegable, TituloTarjeta } from '../components/filas'
 import { Tablero, type Pieza } from '../components/Tablero'
-import { widgetsResumen } from '../components/Widgets'
 import type { Mov } from '../types'
 import { avisar, Barra, IconoCat, Segmentos, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
@@ -297,7 +296,6 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
         <span className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-sube/10 text-sube"><PiggyBank size={24} /></span>
         <span className="min-w-0 flex-1"><b className="block text-[15px]">Ahorro: <span className="num">{eur(ah.total)}</span></b><span className="block text-[13px] text-tinta2">{siguiente ? `Faltan ${eurR(siguiente.falta)} para los ${eurR(siguiente.o)}` : '¡Objetivos conseguidos!'} · ver más</span></span>
       </button> },
-    ...widgetsResumen(d, ui, k),
   ]
 
   return (
@@ -305,7 +303,7 @@ function Mes({ d, ui, selector }: Props & { selector: React.ReactNode }) {
       <Cabecera sobre="Cómo va el mes y los anteriores" titulo="Resumen" />
       {selector}
       <BarraMes ui={ui} />
-      <Tablero clave="tablero-resumen" piezas={piezas} />
+      <Tablero pagina="resumen" d={d} ui={ui} piezas={piezas} k={k} />
       <button className="btn-oscuro" onClick={() => { if (!movs.length) return avisar('Aún no hay movimientos'); descargar(`Cuentas ${ui.hoy}.xlsx`, aExcel(movs, (p) => nombrePago(cfg, p)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') }}><Download size={20} />Descargar para Excel</button>
       <p className="nota px-1">Baja todos los movimientos en una hoja de Excel (también se abre con Numbers): los ingresos en verde y los gastos en rojo claro.</p>
     </div>

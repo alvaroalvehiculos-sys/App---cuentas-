@@ -5,6 +5,7 @@ import { Barra } from '../components/ui'
 import type { Props } from '../ctx'
 import { eurR, mesCorto, mesLargo } from '../lib/fmt'
 import { infoEconomia, type InfoEconomia } from '../lib/info'
+import { Tablero, type Pieza } from '../components/Tablero'
 
 const COLORES = ['#0d5c73', '#0f9f77', '#d98a12', '#7c5cc4', '#e0533d', '#2f8fd8', '#8a9ca4']
 const mas = (n: number) => (n >= 0 ? '+' : '−') + eurR(Math.abs(n))
@@ -12,16 +13,19 @@ const mas = (n: number) => (n >= 0 ? '+' : '−') + eurR(Math.abs(n))
 /** Pestaña Info: la economía de casa en números. Se calcula con lo apuntado, así que cambia al momento */
 export default function Info({ d, ui }: Props) {
   const x = infoEconomia(d.cfg, d.deudas, d.movs, ui.hoy)
+  const piezas: Pieza[] = [
+    { id: 'n-cabeza', titulo: 'El mes en una frase', desc: 'Lo que cobráis, lo que se va y lo que sobra.', el: <Cabeza x={x} /> },
+    { id: 'n-mes', titulo: 'Cómo va el mes', desc: 'Lo que ha entrado, los fijos pagados y el día a día.', el: <ComoVa x={x} /> },
+    { id: 'n-ojo', titulo: 'Ojo con esto', desc: 'Los avisos importantes.', el: <Ojo x={x} /> },
+    { id: 'n-100', titulo: 'Cada 100 € que entran', desc: 'A dónde va cada 100 € que entran.', el: x.de100.length ? <Cada100 x={x} /> : null },
+    { id: 'n-12', titulo: 'Lo que sobra cada mes', desc: 'Gráfica de los próximos 12 meses.', el: x.meses.some((a) => a.entra > 0 || a.sale > 0) ? <DoceMeses x={x} /> : null },
+    { id: 'n-cambios', titulo: 'Lo que cambia', desc: 'Gastos e ingresos que empiezan o se acaban en los próximos meses.', el: x.cambios.length ? <Cambios x={x} /> : null },
+    { id: 'n-anio', titulo: 'En los próximos 12 meses', desc: 'Lo que entrará y saldrá en un año.', el: x.enUnAnio.entra > 0 || x.enUnAnio.fijos > 0 ? <EnUnAnio x={x} /> : null },
+    { id: 'n-deudas-ahorro', titulo: 'Deudas y ahorro', desc: 'Lo que queda por pagar y lo ahorrado.', el: <DeudasAhorro x={x} /> },
+  ]
   return (
     <div className="flex flex-col gap-3.5" data-info>
-      <Cabeza x={x} />
-      <ComoVa x={x} />
-      <Ojo x={x} />
-      <Cada100 x={x} />
-      <DoceMeses x={x} />
-      <Cambios x={x} />
-      <EnUnAnio x={x} />
-      <DeudasAhorro x={x} />
+      <Tablero pagina="info" d={d} ui={ui} piezas={piezas} />
       <p className="nota flex items-start gap-1.5 px-1"><InfoIcono size={15} className="mt-0.5 flex-none" /> Todo sale de lo que tenéis puesto en la app (ingresos, gastos fijos, presupuestos y plan) y de lo apuntado. Cada gasto que apuntéis cambia estos números al momento.</p>
     </div>
   )

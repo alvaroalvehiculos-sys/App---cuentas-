@@ -12,6 +12,7 @@ import { cierreMes, cuandoToca, loQueViene } from '../lib/vista'
 import { ES_DEMO } from '../lib/demo'
 import { catDe } from '../lib/config'
 import type { Cuenta, Mov } from '../types'
+import { Tablero, type Pieza } from '../components/Tablero'
 
 export default function Inicio({ d, ui }: Props) {
   const { cfg, movs } = d
@@ -114,6 +115,223 @@ export default function Inicio({ d, ui }: Props) {
   const [verViene, setVerViene] = useState(false)
   const irPresu = () => { ui.setMesVista(mes); ui.ir('presupuesto') }
 
+  const piezas: Pieza[] = [
+    { id: "i-hoy", titulo: "Hoy llevas gastado", desc: "El círculo de lo gastado hoy frente a lo que podéis gastar al día.", el: gHoy ? (() => {
+        const t = tono(gHoy.p)
+        const R = 54, C = 2 * Math.PI * R, lleno = Math.min(gHoy.p, 1)
+        return (
+          <div className="tarjeta" data-hoy>
+            <TituloTarjeta derecha={<span className="pildora !text-[13px] !font-bold" style={{ background: t.track, color: t.text }}>{gHoy.aviso}</span>}>Hoy llevas gastado</TituloTarjeta>
+            <div className="mt-3.5 flex items-center gap-[18px]">
+              <div className="relative h-32 w-32 flex-none">
+                <svg width="128" height="128" viewBox="0 0 128 128" className="-rotate-90">
+                  <circle cx="64" cy="64" r={R} fill="none" stroke={t.track} strokeWidth="13" />
+                  <circle cx="64" cy="64" r={R} fill="none" stroke={t.fill} strokeWidth="13" strokeLinecap="round" strokeOpacity={lleno > 0 ? 1 : 0} strokeDasharray={`${(C * lleno).toFixed(1)} ${C.toFixed(1)}`} />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <div className="num text-[29px] font-extrabold leading-none tracking-tight" style={gHoy.p >= 0.85 ? { color: t.text } : undefined}>{eurR(gHoy.g)}</div>
+                  <div className="mt-1 text-[12.5px] font-medium text-apagado">de {eurR(gHoy.limite)} hoy</div>
+                </div>
+              </div>
+              <div>
+                <div className="text-[13px] font-semibold text-apagado">{gHoy.queda >= 0 ? 'Te quedan para hoy' : 'Te has pasado'}</div>
+                <div className="num mb-2 mt-0.5 text-[26px] font-extrabold tracking-tight" style={{ color: t.text }}>{eurR(Math.abs(gHoy.queda))}</div>
+                <p className="text-[14.5px] leading-snug text-tinta2">
+                  {gHoy.queda < 0 ? `Mañana tendréis un poco menos para llegar al ${plan.diasMes}.` : gHoy.p < 0.6 ? 'Vas bien. Lo que no gastes hoy se suma a mañana.' : 'Estás cerca del límite de hoy. Mejor parar aquí.'}
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-2 border-t border-linea pt-3 text-[13.5px] text-tinta2">
+              <span>Hasta el {plan.diasMes}: <b className="num text-tinta">{eurR(gHoy.disp)}</b> · {plan.diasQuedan} {plan.diasQuedan === 1 ? 'día' : 'días'}</span>
+              <button className="whitespace-nowrap font-bold text-[#2b5d6b]" onClick={() => setDetalle(!detalle)}>{detalle ? 'Ocultar detalle ▴' : 'Ver detalle ▾'}</button>
+            </div>
+          </div>
+        )
+      })() : null },
+    { id: "i-gastar", titulo: "Para gastar hasta fin de mes", desc: "Lo que podéis gastar hasta fin de mes y cómo va el mes.", el: (!gHoy || detalle) ? (
+        <div className="tarjeta" data-plan>
+          <TituloTarjeta derecha={<Pildora tono={plan.estado}>{plan.libre < 0 ? 'No llega' : plan.estado === 'ojo' ? 'Cuidado' : plan.conPlan ? 'Según el plan' : 'Vas bien'}</Pildora>}>
+            Para gastar hasta el {plan.diasMes}
+          </TituloTarjeta>
+          <div className="flex items-center gap-4">
+            <div className="relative h-24 w-24 flex-none">
+              <svg viewBox="0 0 100 100" className="h-24 w-24 -rotate-90">
+                <circle cx="50" cy="50" r="42" fill="none" stroke="#eef3f4" strokeWidth="11" />
+                <circle cx="50" cy="50" r="42" fill="none" stroke={colorPlan} strokeWidth="11" strokeLinecap="round" strokeOpacity={frac > 0 ? 1 : 0} strokeDasharray={`${(frac * 263.9).toFixed(1)} 264`} />
+              </svg>
+              <div className="absolute inset-0 grid place-items-center text-center">
+                <div>
+                  <b className="num block text-xl font-extrabold leading-none tracking-tight">{eurR(plan.alDia)}</b>
+                  <span className="text-[10px] font-semibold text-apagado">al día</span>
+                </div>
+              </div>
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="num text-[26px] font-extrabold leading-tight tracking-tight" data-libre>
+                {plan.libre >= 0 ? eurR(plan.libre) : <span className="text-baja">−{eurR(-plan.libre)}</span>}{' '}
+                <small className="text-sm font-semibold text-tinta2">{plan.libre >= 0 ? 'puedes gastar' : plan.conPlan ? 'por debajo de la meta' : 'faltan'}</small>
+              </div>
+              <p className="mt-1.5 text-[13px] leading-snug text-tinta2">
+                {plan.libre > 0
+                  ? <>Es lo que hay en la cuenta después de pagar los recibos que faltan{plan.conPlan ? <> y de guardar los <b>{eurR(plan.meta!)}</b> del plan</> : ''}. Unos <b>{eurR(plan.alDia)} al día</b> durante {plan.diasQuedan} {plan.diasQuedan === 1 ? 'día' : 'días'}.</>
+                  : plan.conPlan
+                    ? <>Con lo que hay en la cuenta y los recibos que faltan, no se llega al {plan.diasMes} con los {eurR(plan.meta!)} del plan.</>
+                    : <>Con lo que hay ahora en la cuenta no llega para los recibos que faltan por pagar.{ing.pend > 0 ? <> Aún tienen que entrar unos <b>{eurR(ing.pend)}</b>.</> : ''}</>}
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-col gap-1.5 rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13px] text-tinta2" data-cuentas>
+            <Linea a="Saldo en la conjunta" b={E(plan.saldo)} />
+            <Linea a={`Recibos de ${nombreMes} que faltan por pagar`} b={plan.fijos.pend > 0 ? '−' + E(plan.fijos.pend) : 'todo pagado ✓'} />
+            {plan.adelantados > 0 && <Linea a={`Recibos de ${mesNombre(moverMes(mes, 1))} ya cobrados`} b={'+' + E(plan.adelantados)} />}
+            <div className="flex justify-between gap-2.5 border-t border-linea pt-1.5"><span>Quedará después de los recibos</span><b className={`num whitespace-nowrap ${plan.trasRecibos < 0 ? 'text-baja' : 'text-tinta'}`}>{E(plan.trasRecibos)}</b></div>
+            {plan.conPlan && <>
+              {plan.nominas > 0 && <Linea a="Nómina cobrada a final de mes (es para el mes que viene)" b={'−' + E(plan.nominas)} />}
+              {plan.reservar > 0 && <Linea a="Variables y ayudas para deudas o ahorro" b={'−' + E(plan.reservar)} />}
+              <Linea a={`Meta del plan: tener el día ${plan.diasMes}`} b={'−' + E(plan.meta!)} />
+              <div className="flex justify-between gap-2.5 border-t border-linea pt-1.5 text-sm"><span>Para gastar hasta el {plan.diasMes}</span><b className={`num whitespace-nowrap text-base ${plan.libre < 0 ? 'text-baja' : 'text-tinta'}`}>{E(plan.libre)}</b></div>
+            </>}
+            {ing.pend > 0 && <div className="text-[11.5px] leading-snug">Faltan por entrar unos {eurR(ing.pend)} este mes (nóminas, variables, ayudas).{plan.conPlan ? ' Según el plan, los sueldos pagan el mes siguiente y los variables y ayudas van a deudas y ahorro: no cuentan para gastar.' : ''}</div>}
+{plan.presu > 0 && <div className="border-t border-linea pt-1.5 text-[11.5px] leading-snug">Aparte, del presupuesto del día a día (compra, gasolina, ocio…) lleváis {eurR(plan.gastado)} de {eurR(plan.presu)}: {plan.presuQueda >= 0 ? `quedan ${eurR(plan.presuQueda)}` : `os habéis pasado ${eurR(-plan.presuQueda)}`}.</div>}
+          </div>
+          {empiezaAqui && (
+            <p className="nota mt-3 border-t border-linea pt-3">Empezasteis a apuntar el {fechaCorta(cfg.fechaInicial!)}. Lo gastado antes ya está descontado del saldo. Si queréis ver en qué se fue, apuntadlo con su fecha (botón +, «Otro día»): no se resta otra vez.</p>
+          )}
+        </div>
+      ) : null },
+    { id: "i-cierre", titulo: "Así fue el mes pasado", desc: "Aviso del resumen del mes que acaba de terminar.", el: cierre ? (
+        <button className="flex items-center gap-3 rounded-[22px] bg-white p-4 text-left" onClick={() => { ui.setMesVista(mesAnt); ui.ir('resumen') }} data-cierre-aviso>
+          <span className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-sube/10 text-sube"><CalendarCheck size={22} /></span>
+          <span className="min-w-0 flex-1"><b className="block text-[15px]">Así fue {mesNombre(mesAnt)}</b><span className="block text-[13px] text-tinta2">Entraron {eurR(cierre.ingresos)} y salieron {eurR(cierre.gastos)}. Toca para ver el cierre.</span></span>
+          <ChevronRight size={20} className="flex-none text-apagado" />
+        </button>
+      ) : null },
+    { id: "i-copia", titulo: "Guardad una copia", desc: "Recordatorio para guardar una copia de los datos.", el: pideCopia ? (
+        <div className="flex items-center gap-3 rounded-[22px] bg-white p-4" data-copia-aviso>
+          <span className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-aviso/10 text-aviso"><Save size={21} /></span>
+          <button className="min-w-0 flex-1 text-left" onClick={() => ui.ir('ajustes')}><b className="block text-[15px]">Guardad una copia</b><span className="block text-[13px] text-tinta2">{ultimaCopia ? 'Hace más de un mes de la última.' : 'Aún no habéis guardado ninguna.'} Si se pierde el móvil, se pierde todo. Toca para ir.</span></button>
+          <button className="grid h-9 w-9 flex-none place-items-center rounded-full bg-fondo text-apagado" aria-label="Ahora no" onClick={() => { localStorage.setItem('copiaLuego', hoy); setPosponer(hoy) }}><X size={18} /></button>
+        </div>
+      ) : null },
+    { id: "i-viene", titulo: "Lo que viene", desc: "Lo que falta por entrar y salir este mes y cómo acabará la cuenta.", el: (viene.hay || viene.avisos.length > 0) ? (
+        <div className="tarjeta" data-viene>
+          <TituloTarjeta derecha={viene.finMes < 0 ? <Pildora tono="mal">No llega</Pildora> : viene.meta != null ? <Pildora tono={viene.finMes >= viene.meta ? 'bien' : 'ojo'}>{viene.finMes >= viene.meta ? 'Llegáis a la meta' : 'Por debajo de la meta'}</Pildora> : undefined}>Lo que viene</TituloTarjeta>
+          {viene.hay && <>
+            <div className="text-[13px] font-semibold text-apagado">El día {viene.diasMes} quedarán en la conjunta</div>
+            <div className={`num mt-0.5 text-[30px] font-extrabold leading-tight tracking-tight ${viene.finMes < 0 ? 'text-baja' : ''}`} data-finmes>{E(Math.round(viene.finMes)).replace(',00', '')}</div>
+          </>}
+          {viene.avisos.length > 0 && (
+            <div className={`flex flex-col gap-2 ${viene.hay ? 'mt-3' : ''}`} data-avisos>
+              {viene.avisos.map((a) => (
+                <button key={a.cat} className={`flex items-start gap-2 rounded-[14px] px-3 py-2.5 text-left text-[13.5px] leading-snug ${a.tipo === 'pasada' ? 'bg-baja/10 text-baja' : 'bg-aviso/10 text-aviso'}`} onClick={irPresu}>
+                  <TriangleAlert size={17} className="mt-px flex-none" />
+                  <span><b>{a.cat}</b>: {a.tipo === 'pasada' ? `os habéis pasado ${eurR(a.por)}.` : `a este ritmo se pasará unos ${eurR(a.por)}.`}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {(viene.semana.sale > 0 || viene.semana.entra > 0) && (
+            <div className="mt-3 rounded-[14px] bg-[#dff1f6] px-3 py-2.5 text-[13.5px] leading-snug text-petroleo" data-semana>
+              <b>De aquí a 7 días:</b>{viene.semana.sale > 0 ? <> salen {eurR(viene.semana.sale)}</> : ''}{viene.semana.sale > 0 && viene.semana.entra > 0 ? ' y' : ''}{viene.semana.entra > 0 ? <> entran {eurR(viene.semana.entra)}</> : ''}.
+            </div>
+          )}
+          {viene.hay && <button className="mt-3 w-full border-t border-linea pt-3 text-left text-[13.5px] font-bold text-[#2b5d6b]" onClick={() => setVerViene(!verViene)} aria-expanded={verViene} data-verviene>{verViene ? 'Ocultar el detalle ▴' : pasos.length ? `Ver las cuentas y los ${pasos.length} pagos y cobros que faltan ▾` : 'Ver las cuentas ▾'}</button>}
+          {verViene && viene.hay && <>
+            <div className="mt-3 flex flex-col gap-1.5 rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13px] text-tinta2">
+              <Linea a="Saldo de hoy" b={E(viene.saldo)} />
+              {viene.entra > 0 && <Linea a="Falta por entrar" b={'+' + E(viene.entra)} />}
+              {viene.sale > 0 && <Linea a="Recibos que faltan" b={'−' + E(viene.sale)} />}
+              {viene.aDeudas > 0 && <Linea a="Pagos a deudas según el plan" b={'−' + E(viene.aDeudas)} />}
+              {viene.diario > 0 && <Linea a="Lo que queda del día a día" b={'−' + E(viene.diario)} />}
+              {viene.meta != null && <div className="border-t border-linea pt-1.5 text-[12.5px] leading-snug">La meta del plan es tener {eurR(viene.meta)}: {viene.finMes >= viene.meta ? <b className="text-sube">sobran {eurR(viene.finMes - viene.meta)}</b> : <b className="text-aviso">faltan {eurR(viene.meta - viene.finMes)}</b>}.</div>}
+            </div>
+          </>}
+          {verViene && pasos.length > 0 && (
+            <div className="mt-3 border-t border-linea pt-1">
+              {(todoViene ? pasos : pasos.slice(0, 4)).map((x) => (
+                <button key={(x.entra ? 'i' : 'f') + x.id} className="flex w-full items-center gap-2.5 border-linea py-2 text-left [&+&]:border-t" onClick={irPresu}>
+                  <IconoCat cfg={cfg} cat={x.cat} t={32} />
+                  <span className="min-w-0 flex-1"><span className="block truncate text-[14.5px] font-semibold">{x.n}</span><span className="block text-xs text-apagado">{x.entra ? 'Por cobrar' : 'Por pagar'}{(() => { const c = cuandoToca(x.dia, viene.hoyDia); return c ? <> · <b className={c.tarde ? 'text-aviso' : 'text-tinta2'}>{c.texto}</b></> : null })()}</span></span>
+                  <b className={`num whitespace-nowrap text-[14.5px] ${x.entra ? 'text-sube' : ''}`}>{x.entra ? '+' : '−'}{eurR(x.a)}</b>
+                </button>
+              ))}
+              {pasos.length > 4 && <button className="enlace mt-1.5" onClick={() => setTodoViene(!todoViene)}>{todoViene ? 'Ver menos' : `Ver los ${pasos.length}`}</button>}
+            </div>
+          )}
+          {verViene && viene.hay && <p className="nota mt-2.5">Es una previsión: cuenta con que entra y sale todo lo previsto{viene.diario > 0 ? ' y con que gastáis lo que queda del presupuesto' : ''}.</p>}
+        </div>
+      ) : null },
+    { id: "i-queda", titulo: "¿Cuánto me queda por gastar?", desc: "Las categorías del día a día con lo que queda en cada una.", el: <>
+      <Seccion titulo="¿Cuánto me queda por gastar?" enlace="Ver todo" onEnlace={() => { ui.setMesVista(mes); ui.ir('presupuesto') }} />
+      <div className="tarjeta !px-4 !py-1.5">
+        {pres.map((x) => {
+          const pasado = x.sp - x.b, t = tono(x.p)
+          return (
+            <button key={x.c.n} className="flex w-full flex-col gap-[7px] border-linea py-3 text-left [&+&]:border-t" onClick={() => ui.hoja(<HojaGrupo d={d} ui={ui} cat={x.c.n} mes={mes} />)} data-grupo>
+              <div className="flex items-center gap-2.5">
+                <IconoCat cfg={cfg} cat={x.c.n} t={36} />
+                <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{x.c.n}</span>
+                <span className="num whitespace-nowrap text-sm font-bold" style={{ color: t.text }}>{pasado > 0.005 ? 'te has pasado ' + eurR(pasado) : 'quedan ' + eurR(x.b - x.sp)}</span>
+              </div>
+              <Barra p={x.p} color={t.fill} fondo={t.track} alto={10} minimo />
+              <div className="num text-xs text-tinta2">Gastado {eurR(x.sp)} de {eurR(x.b)}</div>
+            </button>
+          )
+        })}
+        <button className="flex w-full flex-col gap-[7px] border-linea py-3 text-left [&+&]:border-t" onClick={() => ui.hoja(<HojaGrupo d={d} ui={ui} cat={null} mes={mes} />)} data-grupo-fijos>
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-9 w-9 flex-none place-items-center rounded-[11px] bg-tinta/10"><CalendarCheck size={18} /></span>
+            <span className="min-w-0 flex-1 truncate text-[15px] font-bold">Gastos fijos</span>
+            <span className="num whitespace-nowrap text-sm font-bold" style={{ color: tono(0).text }}>{!plan.fijos.filas.length ? 'sin apuntar' : plan.fijos.pend > 0 ? 'faltan ' + eurR(plan.fijos.pend) : 'todo pagado'}</span>
+          </div>
+          <Barra p={plan.fijos.total ? (plan.fijos.total - plan.fijos.pend) / plan.fijos.total : 0} color={tono(0).fill} fondo={tono(0).track} alto={10} />
+          <div className="num text-xs text-tinta2">{plan.fijos.filas.length ? `${plan.fijos.pagados} de ${plan.fijos.filas.length} pagados · ${eurR(plan.fijos.total)} al mes` : 'Añadidlos en Presupuesto'}</div>
+        </button>
+      </div>
+      </> },
+    { id: "i-camino", titulo: "Camino a cero deudas", desc: "Resumen de las deudas y lo que falta.", el: <>
+      <Seccion titulo="Camino a cero deudas" enlace="Ver deudas" onEnlace={() => ui.ir('deudas')} />
+      <button className="tarjeta text-left" onClick={() => ui.ir('deudas')} data-camino>
+        {!d.deudas.length ? (
+          <div className="text-[13px] text-tinta2">Sin deudas apuntadas. Si debéis algo, añadidlo aquí y veréis cómo baja.</div>
+        ) : sig ? (
+          <>
+            <div className="flex items-center justify-between gap-2"><b className="text-base">{sig.nombre}</b><span className="whitespace-nowrap rounded-full bg-[#dff1f6] px-2.5 py-1 text-xs font-extrabold text-petroleo">Prioridad 1</span></div>
+            <div className="mb-2.5 mt-3 flex gap-1.5">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="relative h-3.5 flex-1 overflow-hidden rounded bg-[#d5dee3]"><i className="absolute inset-y-0 left-0 bg-petroleo" style={{ width: `${Math.max(0, Math.min(1, np * 5 - i)) * 100}%` }} /></div>
+              ))}
+            </div>
+            <div className="text-[13px] leading-snug text-tinta2">Pagado <b className="text-tinta">{eurR(sig.pagado)}</b> de {eurR(sig.inicial)}{despues.length ? ' · siguiente: ' + despues.join(' y ') : ''}</div>
+            <div className="mt-3 border-t border-linea pt-3">
+              <div className="flex items-baseline justify-between gap-2 text-[13px] text-tinta2"><span>Todas las deudas</span><b className="num text-tinta">{Math.round((ds.ini ? ds.pagado / ds.ini : 0) * 100)}% pagado</b></div>
+              <div className="mt-1.5"><Barra p={ds.ini ? ds.pagado / ds.ini : 0} color="#0d5c73" fondo="#d5dee3" alto={8} /></div>
+              <div className="mt-1.5 text-[13px] text-tinta2">Quedan <b className="text-tinta">{eurR(ds.queda)}</b> de {eurR(ds.ini)}{cfg.planTitulo ? <> · meta: {cfg.planTitulo.charAt(0).toLowerCase() + cfg.planTitulo.slice(1)}</> : ''}</div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-2"><b className="text-base">{ds.queda > 0 ? '¡Deudas personales saldadas!' : '¡Sin deudas!'}</b><span className="rounded-full bg-[#dff1f6] px-2.5 py-1 text-xs font-extrabold text-petroleo">Hecho</span></div>
+            {ds.queda > 0 && <div className="mt-2 text-[13px] text-tinta2">Quedan {eurR(ds.queda)} de préstamos, que bajan solos con sus cuotas.</div>}
+          </>
+        )}
+        {pd && pd.toca.length > 0 && (
+          <div className="mt-2.5 border-t border-linea pt-2.5 text-[13px] leading-snug text-tinta2" data-toca>
+            {pd.faltaTotal > 0
+              ? <>Según el plan, este mes {pd.toca.filter((x) => x.falta > 0).map((x) => <span key={x.id}><b className="text-tinta">{x.nombre} {eurR(x.falta)}</b></span>).reduce<React.ReactNode[]>((a, x, i) => (i ? [...a, ' y ', x] : [x]), [])}.</>
+              : <b className="text-sube">Los pagos de este mes según el plan ya están hechos ✓</b>}
+          </div>
+        )}
+      </button>
+      </> },
+    { id: "i-ultimos", titulo: "Últimos movimientos", desc: "Lo último que habéis apuntado.", el: <>
+      <div className="tarjeta">
+        <TituloTarjeta derecha={<button className="enlace" onClick={() => { ui.buscar(''); ui.ir('movimientos') }}>Ver todos</button>}>Últimos movimientos</TituloTarjeta>
+        {ultimos.length ? ultimos.map((m) => <FilaMov key={m.id} d={d} ui={ui} m={m} conFecha />) : <Vacio>Aún no habéis apuntado nada.<br />Toca el botón <b>+</b> para añadir el primer gasto.</Vacio>}
+      </div>
+      </> },
+  ]
+
   return (
     <div className="flex flex-col gap-3.5">
       <div className="-mx-[18px] -mt-[calc(env(safe-area-inset-top)+30px)] flex flex-col gap-3.5 rounded-b-[30px] bg-tinta px-[22px] pb-[22px] pt-[calc(env(safe-area-inset-top)+36px)] text-white">
@@ -182,219 +400,7 @@ export default function Inicio({ d, ui }: Props) {
         })()}
       </div>
 
-      {gHoy && (() => {
-        const t = tono(gHoy.p)
-        const R = 54, C = 2 * Math.PI * R, lleno = Math.min(gHoy.p, 1)
-        return (
-          <div className="tarjeta" data-hoy>
-            <TituloTarjeta derecha={<span className="pildora !text-[13px] !font-bold" style={{ background: t.track, color: t.text }}>{gHoy.aviso}</span>}>Hoy llevas gastado</TituloTarjeta>
-            <div className="mt-3.5 flex items-center gap-[18px]">
-              <div className="relative h-32 w-32 flex-none">
-                <svg width="128" height="128" viewBox="0 0 128 128" className="-rotate-90">
-                  <circle cx="64" cy="64" r={R} fill="none" stroke={t.track} strokeWidth="13" />
-                  <circle cx="64" cy="64" r={R} fill="none" stroke={t.fill} strokeWidth="13" strokeLinecap="round" strokeOpacity={lleno > 0 ? 1 : 0} strokeDasharray={`${(C * lleno).toFixed(1)} ${C.toFixed(1)}`} />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <div className="num text-[29px] font-extrabold leading-none tracking-tight" style={gHoy.p >= 0.85 ? { color: t.text } : undefined}>{eurR(gHoy.g)}</div>
-                  <div className="mt-1 text-[12.5px] font-medium text-apagado">de {eurR(gHoy.limite)} hoy</div>
-                </div>
-              </div>
-              <div>
-                <div className="text-[13px] font-semibold text-apagado">{gHoy.queda >= 0 ? 'Te quedan para hoy' : 'Te has pasado'}</div>
-                <div className="num mb-2 mt-0.5 text-[26px] font-extrabold tracking-tight" style={{ color: t.text }}>{eurR(Math.abs(gHoy.queda))}</div>
-                <p className="text-[14.5px] leading-snug text-tinta2">
-                  {gHoy.queda < 0 ? `Mañana tendréis un poco menos para llegar al ${plan.diasMes}.` : gHoy.p < 0.6 ? 'Vas bien. Lo que no gastes hoy se suma a mañana.' : 'Estás cerca del límite de hoy. Mejor parar aquí.'}
-                </p>
-              </div>
-            </div>
-            <div className="mt-4 flex items-center justify-between gap-2 border-t border-linea pt-3 text-[13.5px] text-tinta2">
-              <span>Hasta el {plan.diasMes}: <b className="num text-tinta">{eurR(gHoy.disp)}</b> · {plan.diasQuedan} {plan.diasQuedan === 1 ? 'día' : 'días'}</span>
-              <button className="whitespace-nowrap font-bold text-[#2b5d6b]" onClick={() => setDetalle(!detalle)}>{detalle ? 'Ocultar detalle ▴' : 'Ver detalle ▾'}</button>
-            </div>
-          </div>
-        )
-      })()}
-
-      {(!gHoy || detalle) && (
-        <div className="tarjeta" data-plan>
-          <TituloTarjeta derecha={<Pildora tono={plan.estado}>{plan.libre < 0 ? 'No llega' : plan.estado === 'ojo' ? 'Cuidado' : plan.conPlan ? 'Según el plan' : 'Vas bien'}</Pildora>}>
-            Para gastar hasta el {plan.diasMes}
-          </TituloTarjeta>
-          <div className="flex items-center gap-4">
-            <div className="relative h-24 w-24 flex-none">
-              <svg viewBox="0 0 100 100" className="h-24 w-24 -rotate-90">
-                <circle cx="50" cy="50" r="42" fill="none" stroke="#eef3f4" strokeWidth="11" />
-                <circle cx="50" cy="50" r="42" fill="none" stroke={colorPlan} strokeWidth="11" strokeLinecap="round" strokeOpacity={frac > 0 ? 1 : 0} strokeDasharray={`${(frac * 263.9).toFixed(1)} 264`} />
-              </svg>
-              <div className="absolute inset-0 grid place-items-center text-center">
-                <div>
-                  <b className="num block text-xl font-extrabold leading-none tracking-tight">{eurR(plan.alDia)}</b>
-                  <span className="text-[10px] font-semibold text-apagado">al día</span>
-                </div>
-              </div>
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="num text-[26px] font-extrabold leading-tight tracking-tight" data-libre>
-                {plan.libre >= 0 ? eurR(plan.libre) : <span className="text-baja">−{eurR(-plan.libre)}</span>}{' '}
-                <small className="text-sm font-semibold text-tinta2">{plan.libre >= 0 ? 'puedes gastar' : plan.conPlan ? 'por debajo de la meta' : 'faltan'}</small>
-              </div>
-              <p className="mt-1.5 text-[13px] leading-snug text-tinta2">
-                {plan.libre > 0
-                  ? <>Es lo que hay en la cuenta después de pagar los recibos que faltan{plan.conPlan ? <> y de guardar los <b>{eurR(plan.meta!)}</b> del plan</> : ''}. Unos <b>{eurR(plan.alDia)} al día</b> durante {plan.diasQuedan} {plan.diasQuedan === 1 ? 'día' : 'días'}.</>
-                  : plan.conPlan
-                    ? <>Con lo que hay en la cuenta y los recibos que faltan, no se llega al {plan.diasMes} con los {eurR(plan.meta!)} del plan.</>
-                    : <>Con lo que hay ahora en la cuenta no llega para los recibos que faltan por pagar.{ing.pend > 0 ? <> Aún tienen que entrar unos <b>{eurR(ing.pend)}</b>.</> : ''}</>}
-              </p>
-            </div>
-          </div>
-          <div className="mt-3 flex flex-col gap-1.5 rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13px] text-tinta2" data-cuentas>
-            <Linea a="Saldo en la conjunta" b={E(plan.saldo)} />
-            <Linea a={`Recibos de ${nombreMes} que faltan por pagar`} b={plan.fijos.pend > 0 ? '−' + E(plan.fijos.pend) : 'todo pagado ✓'} />
-            {plan.adelantados > 0 && <Linea a={`Recibos de ${mesNombre(moverMes(mes, 1))} ya cobrados`} b={'+' + E(plan.adelantados)} />}
-            <div className="flex justify-between gap-2.5 border-t border-linea pt-1.5"><span>Quedará después de los recibos</span><b className={`num whitespace-nowrap ${plan.trasRecibos < 0 ? 'text-baja' : 'text-tinta'}`}>{E(plan.trasRecibos)}</b></div>
-            {plan.conPlan && <>
-              {plan.nominas > 0 && <Linea a="Nómina cobrada a final de mes (es para el mes que viene)" b={'−' + E(plan.nominas)} />}
-              {plan.reservar > 0 && <Linea a="Variables y ayudas para deudas o ahorro" b={'−' + E(plan.reservar)} />}
-              <Linea a={`Meta del plan: tener el día ${plan.diasMes}`} b={'−' + E(plan.meta!)} />
-              <div className="flex justify-between gap-2.5 border-t border-linea pt-1.5 text-sm"><span>Para gastar hasta el {plan.diasMes}</span><b className={`num whitespace-nowrap text-base ${plan.libre < 0 ? 'text-baja' : 'text-tinta'}`}>{E(plan.libre)}</b></div>
-            </>}
-            {ing.pend > 0 && <div className="text-[11.5px] leading-snug">Faltan por entrar unos {eurR(ing.pend)} este mes (nóminas, variables, ayudas).{plan.conPlan ? ' Según el plan, los sueldos pagan el mes siguiente y los variables y ayudas van a deudas y ahorro: no cuentan para gastar.' : ''}</div>}
-{plan.presu > 0 && <div className="border-t border-linea pt-1.5 text-[11.5px] leading-snug">Aparte, del presupuesto del día a día (compra, gasolina, ocio…) lleváis {eurR(plan.gastado)} de {eurR(plan.presu)}: {plan.presuQueda >= 0 ? `quedan ${eurR(plan.presuQueda)}` : `os habéis pasado ${eurR(-plan.presuQueda)}`}.</div>}
-          </div>
-          {empiezaAqui && (
-            <p className="nota mt-3 border-t border-linea pt-3">Empezasteis a apuntar el {fechaCorta(cfg.fechaInicial!)}. Lo gastado antes ya está descontado del saldo. Si queréis ver en qué se fue, apuntadlo con su fecha (botón +, «Otro día»): no se resta otra vez.</p>
-          )}
-        </div>
-      )}
-
-      {cierre && (
-        <button className="flex items-center gap-3 rounded-[22px] bg-white p-4 text-left" onClick={() => { ui.setMesVista(mesAnt); ui.ir('resumen') }} data-cierre-aviso>
-          <span className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-sube/10 text-sube"><CalendarCheck size={22} /></span>
-          <span className="min-w-0 flex-1"><b className="block text-[15px]">Así fue {mesNombre(mesAnt)}</b><span className="block text-[13px] text-tinta2">Entraron {eurR(cierre.ingresos)} y salieron {eurR(cierre.gastos)}. Toca para ver el cierre.</span></span>
-          <ChevronRight size={20} className="flex-none text-apagado" />
-        </button>
-      )}
-      {pideCopia && (
-        <div className="flex items-center gap-3 rounded-[22px] bg-white p-4" data-copia-aviso>
-          <span className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-aviso/10 text-aviso"><Save size={21} /></span>
-          <button className="min-w-0 flex-1 text-left" onClick={() => ui.ir('ajustes')}><b className="block text-[15px]">Guardad una copia</b><span className="block text-[13px] text-tinta2">{ultimaCopia ? 'Hace más de un mes de la última.' : 'Aún no habéis guardado ninguna.'} Si se pierde el móvil, se pierde todo. Toca para ir.</span></button>
-          <button className="grid h-9 w-9 flex-none place-items-center rounded-full bg-fondo text-apagado" aria-label="Ahora no" onClick={() => { localStorage.setItem('copiaLuego', hoy); setPosponer(hoy) }}><X size={18} /></button>
-        </div>
-      )}
-      {(viene.hay || viene.avisos.length > 0) && (
-        <div className="tarjeta" data-viene>
-          <TituloTarjeta derecha={viene.finMes < 0 ? <Pildora tono="mal">No llega</Pildora> : viene.meta != null ? <Pildora tono={viene.finMes >= viene.meta ? 'bien' : 'ojo'}>{viene.finMes >= viene.meta ? 'Llegáis a la meta' : 'Por debajo de la meta'}</Pildora> : undefined}>Lo que viene</TituloTarjeta>
-          {viene.hay && <>
-            <div className="text-[13px] font-semibold text-apagado">El día {viene.diasMes} quedarán en la conjunta</div>
-            <div className={`num mt-0.5 text-[30px] font-extrabold leading-tight tracking-tight ${viene.finMes < 0 ? 'text-baja' : ''}`} data-finmes>{E(Math.round(viene.finMes)).replace(',00', '')}</div>
-          </>}
-          {viene.avisos.length > 0 && (
-            <div className={`flex flex-col gap-2 ${viene.hay ? 'mt-3' : ''}`} data-avisos>
-              {viene.avisos.map((a) => (
-                <button key={a.cat} className={`flex items-start gap-2 rounded-[14px] px-3 py-2.5 text-left text-[13.5px] leading-snug ${a.tipo === 'pasada' ? 'bg-baja/10 text-baja' : 'bg-aviso/10 text-aviso'}`} onClick={irPresu}>
-                  <TriangleAlert size={17} className="mt-px flex-none" />
-                  <span><b>{a.cat}</b>: {a.tipo === 'pasada' ? `os habéis pasado ${eurR(a.por)}.` : `a este ritmo se pasará unos ${eurR(a.por)}.`}</span>
-                </button>
-              ))}
-            </div>
-          )}
-          {(viene.semana.sale > 0 || viene.semana.entra > 0) && (
-            <div className="mt-3 rounded-[14px] bg-[#dff1f6] px-3 py-2.5 text-[13.5px] leading-snug text-petroleo" data-semana>
-              <b>De aquí a 7 días:</b>{viene.semana.sale > 0 ? <> salen {eurR(viene.semana.sale)}</> : ''}{viene.semana.sale > 0 && viene.semana.entra > 0 ? ' y' : ''}{viene.semana.entra > 0 ? <> entran {eurR(viene.semana.entra)}</> : ''}.
-            </div>
-          )}
-          {viene.hay && <button className="mt-3 w-full border-t border-linea pt-3 text-left text-[13.5px] font-bold text-[#2b5d6b]" onClick={() => setVerViene(!verViene)} aria-expanded={verViene} data-verviene>{verViene ? 'Ocultar el detalle ▴' : pasos.length ? `Ver las cuentas y los ${pasos.length} pagos y cobros que faltan ▾` : 'Ver las cuentas ▾'}</button>}
-          {verViene && viene.hay && <>
-            <div className="mt-3 flex flex-col gap-1.5 rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13px] text-tinta2">
-              <Linea a="Saldo de hoy" b={E(viene.saldo)} />
-              {viene.entra > 0 && <Linea a="Falta por entrar" b={'+' + E(viene.entra)} />}
-              {viene.sale > 0 && <Linea a="Recibos que faltan" b={'−' + E(viene.sale)} />}
-              {viene.aDeudas > 0 && <Linea a="Pagos a deudas según el plan" b={'−' + E(viene.aDeudas)} />}
-              {viene.diario > 0 && <Linea a="Lo que queda del día a día" b={'−' + E(viene.diario)} />}
-              {viene.meta != null && <div className="border-t border-linea pt-1.5 text-[12.5px] leading-snug">La meta del plan es tener {eurR(viene.meta)}: {viene.finMes >= viene.meta ? <b className="text-sube">sobran {eurR(viene.finMes - viene.meta)}</b> : <b className="text-aviso">faltan {eurR(viene.meta - viene.finMes)}</b>}.</div>}
-            </div>
-          </>}
-          {verViene && pasos.length > 0 && (
-            <div className="mt-3 border-t border-linea pt-1">
-              {(todoViene ? pasos : pasos.slice(0, 4)).map((x) => (
-                <button key={(x.entra ? 'i' : 'f') + x.id} className="flex w-full items-center gap-2.5 border-linea py-2 text-left [&+&]:border-t" onClick={irPresu}>
-                  <IconoCat cfg={cfg} cat={x.cat} t={32} />
-                  <span className="min-w-0 flex-1"><span className="block truncate text-[14.5px] font-semibold">{x.n}</span><span className="block text-xs text-apagado">{x.entra ? 'Por cobrar' : 'Por pagar'}{(() => { const c = cuandoToca(x.dia, viene.hoyDia); return c ? <> · <b className={c.tarde ? 'text-aviso' : 'text-tinta2'}>{c.texto}</b></> : null })()}</span></span>
-                  <b className={`num whitespace-nowrap text-[14.5px] ${x.entra ? 'text-sube' : ''}`}>{x.entra ? '+' : '−'}{eurR(x.a)}</b>
-                </button>
-              ))}
-              {pasos.length > 4 && <button className="enlace mt-1.5" onClick={() => setTodoViene(!todoViene)}>{todoViene ? 'Ver menos' : `Ver los ${pasos.length}`}</button>}
-            </div>
-          )}
-          {verViene && viene.hay && <p className="nota mt-2.5">Es una previsión: cuenta con que entra y sale todo lo previsto{viene.diario > 0 ? ' y con que gastáis lo que queda del presupuesto' : ''}.</p>}
-        </div>
-      )}
-
-      <Seccion titulo="¿Cuánto me queda por gastar?" enlace="Ver todo" onEnlace={() => { ui.setMesVista(mes); ui.ir('presupuesto') }} />
-      <div className="tarjeta !px-4 !py-1.5">
-        {pres.map((x) => {
-          const pasado = x.sp - x.b, t = tono(x.p)
-          return (
-            <button key={x.c.n} className="flex w-full flex-col gap-[7px] border-linea py-3 text-left [&+&]:border-t" onClick={() => ui.hoja(<HojaGrupo d={d} ui={ui} cat={x.c.n} mes={mes} />)} data-grupo>
-              <div className="flex items-center gap-2.5">
-                <IconoCat cfg={cfg} cat={x.c.n} t={36} />
-                <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{x.c.n}</span>
-                <span className="num whitespace-nowrap text-sm font-bold" style={{ color: t.text }}>{pasado > 0.005 ? 'te has pasado ' + eurR(pasado) : 'quedan ' + eurR(x.b - x.sp)}</span>
-              </div>
-              <Barra p={x.p} color={t.fill} fondo={t.track} alto={10} minimo />
-              <div className="num text-xs text-tinta2">Gastado {eurR(x.sp)} de {eurR(x.b)}</div>
-            </button>
-          )
-        })}
-        <button className="flex w-full flex-col gap-[7px] border-linea py-3 text-left [&+&]:border-t" onClick={() => ui.hoja(<HojaGrupo d={d} ui={ui} cat={null} mes={mes} />)} data-grupo-fijos>
-          <div className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 flex-none place-items-center rounded-[11px] bg-tinta/10"><CalendarCheck size={18} /></span>
-            <span className="min-w-0 flex-1 truncate text-[15px] font-bold">Gastos fijos</span>
-            <span className="num whitespace-nowrap text-sm font-bold" style={{ color: tono(0).text }}>{!plan.fijos.filas.length ? 'sin apuntar' : plan.fijos.pend > 0 ? 'faltan ' + eurR(plan.fijos.pend) : 'todo pagado'}</span>
-          </div>
-          <Barra p={plan.fijos.total ? (plan.fijos.total - plan.fijos.pend) / plan.fijos.total : 0} color={tono(0).fill} fondo={tono(0).track} alto={10} />
-          <div className="num text-xs text-tinta2">{plan.fijos.filas.length ? `${plan.fijos.pagados} de ${plan.fijos.filas.length} pagados · ${eurR(plan.fijos.total)} al mes` : 'Añadidlos en Presupuesto'}</div>
-        </button>
-      </div>
-
-      <Seccion titulo="Camino a cero deudas" enlace="Ver deudas" onEnlace={() => ui.ir('deudas')} />
-      <button className="tarjeta text-left" onClick={() => ui.ir('deudas')} data-camino>
-        {!d.deudas.length ? (
-          <div className="text-[13px] text-tinta2">Sin deudas apuntadas. Si debéis algo, añadidlo aquí y veréis cómo baja.</div>
-        ) : sig ? (
-          <>
-            <div className="flex items-center justify-between gap-2"><b className="text-base">{sig.nombre}</b><span className="whitespace-nowrap rounded-full bg-[#dff1f6] px-2.5 py-1 text-xs font-extrabold text-petroleo">Prioridad 1</span></div>
-            <div className="mb-2.5 mt-3 flex gap-1.5">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <div key={i} className="relative h-3.5 flex-1 overflow-hidden rounded bg-[#d5dee3]"><i className="absolute inset-y-0 left-0 bg-petroleo" style={{ width: `${Math.max(0, Math.min(1, np * 5 - i)) * 100}%` }} /></div>
-              ))}
-            </div>
-            <div className="text-[13px] leading-snug text-tinta2">Pagado <b className="text-tinta">{eurR(sig.pagado)}</b> de {eurR(sig.inicial)}{despues.length ? ' · siguiente: ' + despues.join(' y ') : ''}</div>
-            <div className="mt-3 border-t border-linea pt-3">
-              <div className="flex items-baseline justify-between gap-2 text-[13px] text-tinta2"><span>Todas las deudas</span><b className="num text-tinta">{Math.round((ds.ini ? ds.pagado / ds.ini : 0) * 100)}% pagado</b></div>
-              <div className="mt-1.5"><Barra p={ds.ini ? ds.pagado / ds.ini : 0} color="#0d5c73" fondo="#d5dee3" alto={8} /></div>
-              <div className="mt-1.5 text-[13px] text-tinta2">Quedan <b className="text-tinta">{eurR(ds.queda)}</b> de {eurR(ds.ini)}{cfg.planTitulo ? <> · meta: {cfg.planTitulo.charAt(0).toLowerCase() + cfg.planTitulo.slice(1)}</> : ''}</div>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="flex items-center justify-between gap-2"><b className="text-base">{ds.queda > 0 ? '¡Deudas personales saldadas!' : '¡Sin deudas!'}</b><span className="rounded-full bg-[#dff1f6] px-2.5 py-1 text-xs font-extrabold text-petroleo">Hecho</span></div>
-            {ds.queda > 0 && <div className="mt-2 text-[13px] text-tinta2">Quedan {eurR(ds.queda)} de préstamos, que bajan solos con sus cuotas.</div>}
-          </>
-        )}
-        {pd && pd.toca.length > 0 && (
-          <div className="mt-2.5 border-t border-linea pt-2.5 text-[13px] leading-snug text-tinta2" data-toca>
-            {pd.faltaTotal > 0
-              ? <>Según el plan, este mes {pd.toca.filter((x) => x.falta > 0).map((x) => <span key={x.id}><b className="text-tinta">{x.nombre} {eurR(x.falta)}</b></span>).reduce<React.ReactNode[]>((a, x, i) => (i ? [...a, ' y ', x] : [x]), [])}.</>
-              : <b className="text-sube">Los pagos de este mes según el plan ya están hechos ✓</b>}
-          </div>
-        )}
-      </button>
-
-      <div className="tarjeta">
-        <TituloTarjeta derecha={<button className="enlace" onClick={() => { ui.buscar(''); ui.ir('movimientos') }}>Ver todos</button>}>Últimos movimientos</TituloTarjeta>
-        {ultimos.length ? ultimos.map((m) => <FilaMov key={m.id} d={d} ui={ui} m={m} conFecha />) : <Vacio>Aún no habéis apuntado nada.<br />Toca el botón <b>+</b> para añadir el primer gasto.</Vacio>}
-      </div>
+      <Tablero pagina="inicio" d={d} ui={ui} piezas={piezas} />
     </div>
   )
 }

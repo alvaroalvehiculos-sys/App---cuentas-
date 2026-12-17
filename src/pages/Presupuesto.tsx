@@ -9,6 +9,7 @@ import { delMes, estadoFijos, estadoIngresos, fechaDePago, presuDe, presupuestos
 import { aTexto, cap, eur, eurR, eurS, fechaCorta, mesNombre, moverMes, parseImporte, r2 } from '../lib/fmt'
 import { mediaCategoria } from '../lib/vista'
 import type { Categoria, Fijo, IngresoPrevisto } from '../types'
+import { Tablero, type Pieza } from '../components/Tablero'
 
 /** '' → sin día; número del 1 al 31; null si no vale */
 const leerDia = (x: unknown): number | undefined | null => {
@@ -226,6 +227,7 @@ export default function Presupuesto({ d, ui }: Props) {
   const pulso = useRef<{ t: ReturnType<typeof setTimeout> | null; largo: boolean; x: number; y: number }>({ t: null, largo: false, x: 0, y: 0 })
   const soltar = () => { if (pulso.current.t) clearTimeout(pulso.current.t); pulso.current.t = null }
   const alMantener = (accion: () => void) => ({
+    'data-mantener': true,
     onPointerDown: (e: React.PointerEvent) => { soltar(); pulso.current.largo = false; pulso.current.x = e.clientX; pulso.current.y = e.clientY; pulso.current.t = setTimeout(() => { pulso.current.largo = true; navigator.vibrate?.(15); accion() }, 550) },
     onPointerMove: (e: React.PointerEvent) => { if (Math.abs(e.clientX - pulso.current.x) + Math.abs(e.clientY - pulso.current.y) > 12) soltar() },
     onPointerUp: soltar, onPointerLeave: soltar, onPointerCancel: soltar,
@@ -266,10 +268,8 @@ export default function Presupuesto({ d, ui }: Props) {
   const pagados = fx.filas.filter((r) => r.hecho).sort((a, b) => b.i.a - a.i.a)
   const sinPresu = cfg.categorias.filter((c) => c.tipo === 'gasto' && !c.fx && !c.rol && !pres.some((x) => x.c.n === c.n))
 
-  return (
-    <div className="flex flex-col gap-3.5">
-      <Cabecera sobre="Lo previsto frente a lo gastado" titulo="Presupuesto" />
-      <BarraMes ui={ui} />
+  const piezas: Pieza[] = [
+    { id: "p-total", titulo: "Total del mes", desc: "Lo que entra, lo que sale y lo que queda este mes.", el: <>
       <div className="tarjeta" data-total-mes>
         <TituloTarjeta derecha={<Pildora tono={tp > 1.005 ? 'mal' : 'bien'}>{Math.round(tp * 100)}% gastado</Pildora>}>Total del mes</TituloTarjeta>
         <div data-total-ingresado>
@@ -291,7 +291,8 @@ export default function Presupuesto({ d, ui }: Props) {
           {previsto - gastado >= 0 ? `Quedan ${eurR(previsto - gastado)} del presupuesto de ${mesNombre(k)}.` : `Vais ${eurR(gastado - previsto)} por encima del presupuesto.`}
         </div>
       </div>
-
+      </> },
+    { id: "p-ingresos", titulo: "Ingresos", desc: "Los ingresos previstos y si ya han entrado.", el: <>
       <div className="tarjeta" data-ingresos>
         <TituloTarjeta derecha={ing.n > 0 && <Pildora tono={ing.pend > 0 ? 'ojo' : 'bien'}>{ing.hechos} de {ing.n} cobrados</Pildora>}>Ingresos previstos</TituloTarjeta>
         {ing.filas.length > 0 && <div className="nota pb-1">{(() => { const c = ingresado - otrosIng, f = ing.total - c; return f > 0.5 ? `Ha entrado ${eurR(c)} de los ${eurR(ing.total)} previstos. Faltan ${eurR(f)}.` : `Ha entrado todo lo previsto: ${eurR(c)}.` })()}</div>}
@@ -330,7 +331,8 @@ export default function Presupuesto({ d, ui }: Props) {
         <button className="btn-gris mt-2 !min-h-11" onClick={() => hojaIngreso()}><Plus size={18} />Añadir ingreso previsto</button>
         {ing.filas.length > 0 && <p className="nota mt-2">Mantén pulsado un ingreso para quitarlo.</p>}
       </div>
-
+      </> },
+    { id: "p-fijos", titulo: "Gastos fijos", desc: "Los recibos del mes y si están pagados.", el: <>
       <div className="tarjeta" data-fijos>
         <TituloTarjeta derecha={fx.filas.length > 0 && <Pildora tono={fx.pend > 0 ? 'ojo' : 'bien'}>{fx.pagados} de {fx.filas.length} pagados</Pildora>}>Gastos fijos</TituloTarjeta>
         {fx.filas.length > 0 && <>
@@ -375,7 +377,8 @@ export default function Presupuesto({ d, ui }: Props) {
         <button className="btn-gris mt-2 !min-h-11" onClick={() => hojaFijo()}><Plus size={18} />Añadir gasto fijo</button>
         {k === ui.hoy.slice(0, 7) && fx.filas.length > 0 && <button className="btn-gris mt-2 !min-h-11" onClick={abrirSiguiente} data-mes-siguiente><CalendarPlus size={18} />Pagar ya un gasto de {mesNombre(sig)}</button>}
       </div>
-
+      </> },
+    { id: "p-diaadia", titulo: "Día a día", desc: "El presupuesto de cada categoría y lo gastado.", el: <>
       <div className="tarjeta" data-diaadia>
         <TituloTarjeta>Día a día</TituloTarjeta>
         {pres.map((x) => {
@@ -412,8 +415,8 @@ export default function Presupuesto({ d, ui }: Props) {
           )
         })()}
       </div>
-
-      {(fx.filas.length > 0 || pres.some((x) => x.b > 0)) && (() => {
+      </> },
+    { id: "p-todo", titulo: "Fijos + día a día", desc: "El total previsto, lo gastado y lo que sobra o falta.", el: (fx.filas.length > 0 || pres.some((x) => x.b > 0)) ? (() => {
         // Fijos + día a día: lo previsto, lo que va saliendo y lo que entra
         const pv = pres.reduce((a, x) => a + x.b, 0)
         const prevTotal = fx.total + pv
@@ -440,7 +443,14 @@ export default function Presupuesto({ d, ui }: Props) {
             )}
           </div>
         )
-      })()}
+      })() : null },
+  ]
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <Cabecera sobre="Lo previsto frente a lo gastado" titulo="Presupuesto" />
+      <BarraMes ui={ui} />
+      <Tablero pagina="presupuesto" d={d} ui={ui} piezas={piezas} k={k} />
       <p className="nota px-1">Cuando os cobren un fijo, toca su <b>círculo</b> y queda apuntado. En fijos y en día a día, toca el <b>nombre</b> para ver la información del mes y el <b>dibujo</b> para editar o apuntar.</p>
     </div>
   )
