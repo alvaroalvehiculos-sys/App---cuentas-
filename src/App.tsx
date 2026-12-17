@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChartPie, CreditCard, Flag, House, List, PiggyBank, Plus, TrendingDown } from 'lucide-react'
+import { ChartPie, CreditCard, Flag, House, Info, List, PiggyBank, Plus, TrendingDown } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import HojaMov from './components/HojaMov'
@@ -18,6 +18,7 @@ import Ajustes from './pages/Ajustes'
 import HojaTraspaso from './components/HojaTraspaso'
 import Deudas from './pages/Deudas'
 import Inicio from './pages/Inicio'
+import InfoPagina from './pages/Info'
 import Movimientos from './pages/Movimientos'
 import Plan from './pages/Plan'
 import Presupuesto from './pages/Presupuesto'
@@ -25,7 +26,7 @@ import Resumen from './pages/Resumen'
 import type { Datos } from './types'
 
 /** Abajo solo hay tres pestañas; «Gastos» reúne movimientos, presupuesto y resumen */
-const GASTOS: Vista[] = ['movimientos', 'presupuesto', 'resumen']
+const GASTOS: Vista[] = ['movimientos', 'presupuesto', 'resumen', 'info']
 const ABAJO: { id: Vista; texto: string; icono: typeof House; de: Vista[] }[] = [
   { id: 'inicio', texto: 'Inicio', icono: House, de: ['inicio', 'ajustes'] },
   { id: 'ahorro', texto: 'Ahorro', icono: PiggyBank, de: ['ahorro'] },
@@ -41,6 +42,7 @@ const BARRA: { id: Vista; texto: string; icono: typeof House }[] = [
   { id: 'movimientos', texto: 'Movimientos', icono: List },
   { id: 'presupuesto', texto: 'Presupuesto', icono: CreditCard },
   { id: 'resumen', texto: 'Resumen', icono: ChartPie },
+  { id: 'info', texto: 'Info', icono: Info },
   { id: 'plan', texto: 'Plan', icono: Flag },
 ]
 
@@ -150,7 +152,7 @@ export default function App() {
   const pagina = (v: Vista, u: Ui) => {
     const p = { d, ui: u }
     return v === 'inicio' ? <Inicio {...p} /> : v === 'movimientos' ? <Movimientos {...p} q={q} setQ={setQ} /> : v === 'presupuesto' ? <Presupuesto {...p} /> : v === 'resumen' ? <Resumen {...p} /> : v === 'plan' ? <Plan {...p} />
-      : v === 'deudas' ? <Deudas {...p} /> : v === 'ahorro' ? <Ahorro {...p} /> : <Ajustes {...p} />
+      : v === 'info' ? <InfoPagina {...p} /> : v === 'deudas' ? <Deudas {...p} /> : v === 'ahorro' ? <Ahorro {...p} /> : <Ajustes {...p} />
   }
   const idx = BARRA.findIndex((b) => b.id === vista)
   const alTocar = (e: React.TouchEvent) => {
@@ -210,9 +212,12 @@ export default function App() {
           )}
           {GASTOS.includes(vista) && (
             <div className="mb-3.5 grid grid-cols-3 gap-1 rounded-2xl bg-white p-1" role="tablist" aria-label="Dentro de Gastos" data-subgastos>
-              {BARRA.filter((b) => GASTOS.includes(b.id)).map((b) => (
+              {BARRA.filter((b) => GASTOS.includes(b.id) && b.id !== 'info').map((b) => (
                 <button key={b.id} role="tab" aria-selected={vista === b.id} className={`rounded-xl py-2 text-[13.5px] font-semibold ${vista === b.id ? 'bg-tinta text-white' : 'text-tinta2'}`} onClick={() => { setMesVista(mesDe(hoy)); ui.ir(b.id) }}>{b.texto}</button>
               ))}
+              <button role="tab" aria-selected={vista === 'info'} className={`col-span-3 flex items-center justify-center gap-1.5 rounded-xl py-2 text-[13.5px] font-semibold ${vista === 'info' ? 'bg-petroleo text-white' : 'bg-[#e8f1f4] text-petroleo'}`} onClick={() => { setMesVista(mesDe(hoy)); ui.ir('info') }} data-tira-info>
+                <Info size={16} strokeWidth={2.4} /> Info
+              </button>
             </div>
           )}
           <div ref={pista} className="relative" style={{ touchAction: 'pan-y' }} onTouchStart={alTocar} onTouchMove={alMover} onTouchEnd={alSoltar} onTouchCancel={alSoltar}>

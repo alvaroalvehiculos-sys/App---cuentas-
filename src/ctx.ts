@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Datos, Mov, Tipo } from './types'
 
-export type Vista = 'inicio' | 'movimientos' | 'presupuesto' | 'resumen' | 'plan' | 'deudas' | 'ahorro' | 'ajustes'
+export type Vista = 'inicio' | 'movimientos' | 'presupuesto' | 'resumen' | 'plan' | 'deudas' | 'ahorro' | 'ajustes' | 'info'
 
 export interface Ui {
   hoy: string
