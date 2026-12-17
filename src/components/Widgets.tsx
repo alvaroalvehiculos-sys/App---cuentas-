@@ -9,6 +9,7 @@ import { loQueViene } from '../lib/vista'
 import { TituloTarjeta } from './filas'
 import { Barra } from './ui'
 import type { Pieza } from './Tablero'
+import { widgetsBancos } from './Widgets2'
 
 const semaforo = (p: number) => (p >= 1 ? '#e0533d' : p >= 0.8 ? '#d98a12' : '#0f9f77')
 
@@ -205,6 +206,7 @@ export function catalogoWidgets(d: Datos, ui: Ui, k: string): Pieza[] {
     { id: 'w-hito', titulo: 'Próximo hito del plan', desc: 'La siguiente meta del plan de deudas y cuánto falta.', el: hitoEl, widget: true },
     { id: 'w-anillo', titulo: 'Objetivo de ahorro', desc: 'Un anillo con lo que lleváis del siguiente objetivo de ahorro.', el: anillo, widget: true },
     ...visuales(d, ui, k),
+    ...widgetsBancos(d, ui, k),
   ]
 }
 
