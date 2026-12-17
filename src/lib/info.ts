@@ -52,6 +52,11 @@ export function cambiosEntre(cfg: Config, antes: string, k: string, luego: strin
 export const efecto = (c: Cambio) => (c.ingreso ? (c.tipo === 'deja' ? -c.a : c.tipo === 'entra' ? c.a : c.a - (c.antes ?? 0)) : c.tipo === 'acaba' ? c.a : -c.a)
 
 /** Todo lo que enseña la pestaña Info: se calcula con lo apuntado, así que cambia en cuanto se apunta algo */
+/** Un aviso de «Ojo con esto». `que` dice qué ventana abre al tocarlo */
+export type Aviso = { que: 'cat' | 'dia' | 'sinPresu' | 'meses' | 'justos' | 'plan' | 'pagos'; cat?: string; meses?: string[]; nivel: 'mal' | 'ojo'; t: string; x: string }
+/** Lo que identifica un aviso para poder ocultarlo un mes */
+export const claveAviso = (a: Aviso) => a.que + (a.cat ? ':' + a.cat : '') + (a.meses ? ':' + a.meses.join(',') : '')
+
 export function infoEconomia(cfg: Config, deudas: Deuda[], movs: Mov[], hoy: string) {
   const mes = mesDe(hoy)
   const dia = Number(hoy.slice(8))
@@ -67,7 +72,7 @@ export function infoEconomia(cfg: Config, deudas: Deuda[], movs: Mov[], hoy: str
   const cobrado = r2(movs.reduce((a, m) => a + (m.tipo === 'ingreso' && m.fecha.startsWith(mes) ? m.importe : 0), 0))
   const fijosPagado = r2(fx.filas.reduce((a, r) => a + r.pagado, 0))
   const diaGastado = r2(pres.reduce((a, x) => a + (x.b > 0 ? x.sp : 0), 0))
-  const sinPresu = r2(pres.reduce((a, x) => a + (x.b > 0 ? 0 : x.sp), 0))
+  const sinPresu = r2(pres.reduce((a, x) => a + (x.b > 0 || x.c.rol ? 0 : x.sp), 0))
   const diaQueda = r2(ahora.dia - diaGastado)
   const porDia = diasQuedan > 0 && diaQueda > 0 ? r2(diaQueda / diasQuedan) : 0
   // Al ritmo que vais, lo que se habrá gastado en el día a día a fin de mes
@@ -116,22 +121,22 @@ export function infoEconomia(cfg: Config, deudas: Deuda[], movs: Mov[], hoy: str
   const lqv = loQueViene(cfg, deudas, movs, hoy)
 
   // ---- Ojo con esto ----
-  const ojo: { nivel: 'mal' | 'ojo'; t: string; x: string }[] = []
+  const ojo: Aviso[] = []
   for (const a of lqv.avisos.slice(0, 3))
-    ojo.push(a.tipo === 'pasada' ? { nivel: 'mal', t: `${a.cat}: os habéis pasado`, x: `${r2(a.por)} € por encima de lo puesto este mes.` } : { nivel: 'ojo', t: `${a.cat}: vais a pasaros`, x: `Al ritmo de este mes, unos ${Math.round(a.por)} € por encima a fin de mes.` })
+    ojo.push(a.tipo === 'pasada' ? { que: 'cat', cat: a.cat, nivel: 'mal', t: `${a.cat}: os habéis pasado`, x: `${r2(a.por)} € por encima de lo puesto este mes.` } : { que: 'cat', cat: a.cat, nivel: 'ojo', t: `${a.cat}: vais a pasaros`, x: `Al ritmo de este mes, unos ${Math.round(a.por)} € por encima a fin de mes.` })
   if (ahora.dia > 0 && ritmo != null && ritmo > ahora.dia * 1.05 && diaGastado <= ahora.dia)
-    ojo.push({ nivel: 'ojo', t: 'El día a día va rápido', x: `Al ritmo que vais acabaríais el mes en unos ${Math.round(ritmo)} €, y tenéis puestos ${Math.round(ahora.dia)} €.` })
+    ojo.push({ que: 'dia', nivel: 'ojo', t: 'El día a día va rápido', x: `Al ritmo que vais acabaríais el mes en unos ${Math.round(ritmo)} €, y tenéis puestos ${Math.round(ahora.dia)} €.` })
   if (ahora.dia > 0 && diaGastado > ahora.dia + 0.005)
-    ojo.push({ nivel: 'mal', t: 'Día a día pasado de presupuesto', x: `Lleváis ${Math.round(diaGastado)} € de ${Math.round(ahora.dia)} €.` })
-  if (sinPresu > 0) ojo.push({ nivel: 'ojo', t: 'Gastos sin presupuesto', x: `Este mes lleváis ${Math.round(sinPresu)} € en categorías sin presupuesto puesto.` })
+    ojo.push({ que: 'dia', nivel: 'mal', t: 'Día a día pasado de presupuesto', x: `Lleváis ${Math.round(diaGastado)} € de ${Math.round(ahora.dia)} €.` })
+  if (sinPresu > 0) ojo.push({ que: 'sinPresu', nivel: 'ojo', t: 'Gastos sin presupuesto', x: `Este mes lleváis ${Math.round(sinPresu)} € en categorías sin presupuesto puesto.` })
   const malos = anio.filter((x) => x.entra > 0 && x.margen < 0)
-  if (ahora.entra > 0 && ahora.margen < 0) ojo.push({ nivel: 'mal', t: 'Este mes sale más de lo que entra', x: `Faltan ${Math.round(-ahora.margen)} € entre lo previsto que entra y lo que sale.` })
-  if (malos.length) ojo.push({ nivel: 'mal', t: malos.length === 1 ? `Un mes en negativo: ${mesLargo(malos[0].k).toLowerCase()}` : `${malos.length} meses en negativo`, x: `Lo previsto que sale supera a lo que entra en ${malos.map((x) => mesLargo(x.k).toLowerCase()).join(', ')}.` })
+  if (ahora.entra > 0 && ahora.margen < 0) ojo.push({ que: 'meses', meses: [mes], nivel: 'mal', t: 'Este mes sale más de lo que entra', x: `Faltan ${Math.round(-ahora.margen)} € entre lo previsto que entra y lo que sale.` })
+  if (malos.length) ojo.push({ que: 'meses', meses: malos.map((x) => x.k), nivel: 'mal', t: malos.length === 1 ? `Un mes en negativo: ${mesLargo(malos[0].k).toLowerCase()}` : `${malos.length} meses en negativo`, x: `Lo previsto que sale supera a lo que entra en ${malos.map((x) => mesLargo(x.k).toLowerCase()).join(', ')}.` })
   const justos = anio.filter((x) => x.entra > 0 && x.margen >= 0 && x.margen < 100)
-  if (justos.length) ojo.push({ nivel: 'ojo', t: 'Meses muy justos', x: `Sobran menos de 100 € en ${justos.map((x) => mesLargo(x.k).toLowerCase()).join(', ')}.` })
-  if (pd?.atrasado) ojo.push({ nivel: 'ojo', t: 'Plan de deudas con retraso', x: `Vais ${Math.round(-pd.diferencia)} € por detrás de lo previsto.` })
+  if (justos.length) ojo.push({ que: 'justos', meses: justos.map((x) => x.k), nivel: 'ojo', t: 'Meses muy justos', x: `Sobran menos de 100 € en ${justos.map((x) => mesLargo(x.k).toLowerCase()).join(', ')}.` })
+  if (pd?.atrasado) ojo.push({ que: 'plan', nivel: 'ojo', t: 'Plan de deudas con retraso', x: `Vais ${Math.round(-pd.diferencia)} € por detrás de lo previsto.` })
   const deudaMes = pd?.toca.filter((x) => x.falta > 0) ?? []
-  if (deudaMes.length) ojo.push({ nivel: 'ojo', t: 'Pagos del plan este mes', x: deudaMes.map((x) => `${x.nombre}: ${Math.round(x.falta)} €`).join(' · ') })
+  if (deudaMes.length) ojo.push({ que: 'pagos', nivel: 'ojo', t: 'Pagos del plan este mes', x: deudaMes.map((x) => `${x.nombre}: ${Math.round(x.falta)} €`).join(' · ') })
 
   return {
     mes, dia, diasMes, diasQuedan,

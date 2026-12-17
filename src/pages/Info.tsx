@@ -1,5 +1,6 @@
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Info as InfoIcono } from 'lucide-react'
-import { useState } from 'react'
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, ChevronRight, Info as InfoIcono } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { avisoOculto, HojaOjo } from '../components/HojaOjo'
 import { TituloTarjeta } from '../components/filas'
 import { Barra } from '../components/ui'
 import type { Props } from '../ctx'
@@ -16,7 +17,7 @@ export default function Info({ d, ui }: Props) {
   const piezas: Pieza[] = [
     { id: 'n-cabeza', titulo: 'El mes en una frase', desc: 'Lo que cobráis, lo que se va y lo que sobra.', el: <Cabeza x={x} /> },
     { id: 'n-mes', titulo: 'Cómo va el mes', desc: 'Lo que ha entrado, los fijos pagados y el día a día.', el: <ComoVa x={x} /> },
-    { id: 'n-ojo', titulo: 'Ojo con esto', desc: 'Los avisos importantes.', el: <Ojo x={x} /> },
+    { id: 'n-ojo', titulo: 'Ojo con esto', desc: 'Los avisos importantes.', el: <Ojo x={x} d={d} ui={ui} /> },
     { id: 'n-100', titulo: 'Cada 100 € que entran', desc: 'A dónde va cada 100 € que entran.', el: x.de100.length ? <Cada100 x={x} /> : null },
     { id: 'n-12', titulo: 'Lo que sobra cada mes', desc: 'Gráfica de los próximos 12 meses.', el: x.meses.some((a) => a.entra > 0 || a.sale > 0) ? <DoceMeses x={x} /> : null },
     { id: 'n-cambios', titulo: 'Lo que cambia', desc: 'Gastos e ingresos que empiezan o se acaban en los próximos meses.', el: x.cambios.length ? <Cambios x={x} /> : null },
@@ -107,24 +108,32 @@ function Linea(p: { t: string; v: number; de: number; color: string; extra: stri
   )
 }
 
-function Ojo({ x }: { x: InfoEconomia }) {
-  if (!x.ojo.length)
+function Ojo({ x, d, ui }: { x: InfoEconomia } & Props) {
+  const [, refrescar] = useState(0)
+  const [verOcultos, setVerOcultos] = useState(false)
+  useEffect(() => { const f = () => refrescar((n) => n + 1); window.addEventListener('ojo-oculto', f); return () => window.removeEventListener('ojo-oculto', f) }, [])
+  const ocultos = x.ojo.filter((o) => avisoOculto(o, x.mes))
+  const lista = verOcultos ? x.ojo : x.ojo.filter((o) => !avisoOculto(o, x.mes))
+  if (!lista.length)
     return (
       <div className="flex items-center gap-2.5 rounded-[18px] bg-[#e6f5ef] px-4 py-3 text-[14px]" data-info-ojo="nada">
-        <CheckCircle2 size={22} className="flex-none text-sube" /> <span><b>Todo en orden.</b> Nada raro en lo que viene.</span>
+        <CheckCircle2 size={22} className="flex-none text-sube" /> <span className="flex-1"><b>Todo en orden.</b> Nada raro en lo que viene.</span>
+        {ocultos.length > 0 && <button className="flex-none text-[12.5px] font-semibold text-petroleo" onClick={() => setVerOcultos(true)}>{ocultos.length} {ocultos.length === 1 ? 'oculto' : 'ocultos'}</button>}
       </div>
     )
   return (
-    <div className="tarjeta" data-info-ojo={x.ojo.length}>
-      <TituloTarjeta>Ojo con esto</TituloTarjeta>
+    <div className="tarjeta" data-info-ojo={lista.length}>
+      <TituloTarjeta derecha={ocultos.length > 0 ? <button className="text-[12.5px] font-semibold text-petroleo" onClick={() => setVerOcultos((v) => !v)}>{verOcultos ? 'Esconder ocultos' : `${ocultos.length} ${ocultos.length === 1 ? 'oculto' : 'ocultos'}`}</button> : undefined}>Ojo con esto</TituloTarjeta>
       <div className="flex flex-col gap-2">
-        {x.ojo.map((o, i) => (
-          <div key={i} className={`flex gap-2.5 rounded-[14px] px-3 py-2.5 ${o.nivel === 'mal' ? 'bg-baja/10' : 'bg-aviso/10'}`}>
+        {lista.map((o, i) => (
+          <button key={i} className={`flex w-full gap-2.5 rounded-[14px] px-3 py-2.5 text-left active:scale-[0.99] ${o.nivel === 'mal' ? 'bg-baja/10' : 'bg-aviso/10'} ${avisoOculto(o, x.mes) ? 'opacity-50' : ''}`} onClick={() => ui.hoja(<HojaOjo key={Date.now()} d={d} ui={ui} aviso={o} />)} data-aviso={o.que}>
             <AlertTriangle size={18} className={`mt-0.5 flex-none ${o.nivel === 'mal' ? 'text-baja' : 'text-aviso'}`} />
-            <div className="min-w-0"><b className="block text-[14px]">{o.t}</b><span className="text-[13px] text-tinta2">{o.x}</span></div>
-          </div>
+            <div className="min-w-0 flex-1"><b className="block text-[14px]">{o.t}</b><span className="text-[13px] text-tinta2">{o.x}</span></div>
+            <ChevronRight size={18} className="mt-0.5 flex-none self-center text-apagado" />
+          </button>
         ))}
       </div>
+      <p className="nota mt-2">Toca un aviso para ver qué pasa y arreglarlo.</p>
     </div>
   )
 }
