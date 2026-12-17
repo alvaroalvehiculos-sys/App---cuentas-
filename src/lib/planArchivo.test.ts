@@ -38,6 +38,9 @@ describe('plan con gastos fijos y presupuestos', () => {
     expect(r.categorias?.find((c) => c.n === 'Colegio')).toMatchObject({ tipo: 'gasto', fx: true })
     expect(r.categorias?.find((c) => c.n === 'Ropa y peluquería')?.b).toBe(200)
   })
+  it('el presupuesto vale con el nombre corto o el largo de la categoría', () => {
+    expect(cambiosFijos(base(), { presupuestos: { Ropa: 150 } }).categorias?.find((c) => c.n === 'Ropa y peluquería')?.b).toBe(150)
+  })
   it('sin fijos ni presupuestos no cambia nada', () => {
     expect(cambiosFijos(base(), {})).toEqual({})
   })

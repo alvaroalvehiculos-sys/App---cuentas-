@@ -97,7 +97,13 @@ export function cambiosFijos(actual: Config, cfg: { fijos?: unknown; presupuesto
   if (cfg.presupuestos && typeof cfg.presupuestos === 'object') {
     for (const [n, v] of Object.entries(cfg.presupuestos as Record<string, unknown>)) {
       if (typeof v !== 'number' || !(v >= 0)) throw new Error(`El presupuesto de «${n}» tiene que ser un número de euros`)
-      const j = categorias.findIndex((c) => c.tipo === 'gasto' && llano(c.n) === llano(n))
+      // Primero el nombre exacto; si no, la primera palabra («Ocio y cenas» vale para «Ocio» y al revés)
+      const pal = (t: unknown) => llano(t).split(/[^a-zñ0-9]+/)[0]
+      let j = categorias.findIndex((c) => c.tipo === 'gasto' && llano(c.n) === llano(n))
+      if (j < 0) {
+        const parecidas = categorias.flatMap((c, k) => (c.tipo === 'gasto' && pal(c.n) && pal(c.n) === pal(n) ? [k] : []))
+        if (parecidas.length === 1) j = parecidas[0]
+      }
       if (j < 0) throw new Error(`No hay ninguna categoría «${n}» en la app`)
       categorias = categorias.map((c, k) => (k === j ? { ...c, b: v || undefined } : c))
     }

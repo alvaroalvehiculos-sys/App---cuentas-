@@ -392,7 +392,7 @@ function HojaPlan({ d, ui }: Props) {
   return (
     <Hoja titulo="Cargar un plan nuevo" onCerrar={ui.cerrar}>
       <div className="flex flex-col gap-3">
-        <p className="nota">Cambia la meta, los hitos, el mes a mes y el orden de las deudas. No toca movimientos, saldos ni gastos fijos.</p>
+        <p className="nota">Cambia la meta, los hitos, el mes a mes y el orden de las deudas, y si los trae, gastos fijos y presupuestos. No toca movimientos ni saldos.</p>
         <button className="btn-oscuro" onClick={() => archivo.current?.click()}>Adjuntar el archivo del plan</button>
         <input
           ref={archivo} type="file" accept=".json,.pdf,application/json,application/pdf" className="hidden"
