@@ -42,6 +42,12 @@ export function leerPagina(p: PaginaId): Guardado {
     try {
       const x = JSON.parse(localStorage.getItem(clave(p)) ?? '')
       if (x && Array.isArray(x.orden)) g = { orden: x.orden, quitados: x.quitados ?? [], puestos: x.puestos ?? [] }
+      // Una vez: la conjunta y la gráfica de Inicio se habían quedado al final; se vuelven a colocar en su sitio
+      if (p === 'inicio' && !localStorage.getItem('tablero-inicio-v2')) {
+        g = { ...g, orden: g.orden.filter((id) => id !== 'i-saldo' && id !== 'i-grafica') }
+        localStorage.setItem('tablero-inicio-v2', '1')
+        localStorage.setItem(clave(p), JSON.stringify(g))
+      }
     } catch { /* nada guardado */ }
   }
   memoria.set(p, g)
@@ -59,9 +65,11 @@ export function ordenar(ids: string[], guardado: string[]): string[] {
   const nuevos = ids.filter((id) => !conocidos.includes(id))
   const out = [...conocidos]
   for (const id of nuevos) {
-    // Detrás de todo lo que en el orden de siempre va antes que él
+    // Delante de lo primero que en el orden de siempre va detrás de él (así una tarjeta nueva de arriba sale arriba);
+    // si no hay nada detrás, al final de lo que va antes
     const i = ids.indexOf(id)
-    const pos = ids.slice(0, i).reduce((m, x) => Math.max(m, out.indexOf(x) + 1), 0)
+    const sig = ids.slice(i + 1).map((x) => out.indexOf(x)).filter((n) => n >= 0)
+    const pos = sig.length ? Math.min(...sig) : ids.slice(0, i).reduce((m, x) => Math.max(m, out.indexOf(x) + 1), 0)
     out.splice(pos, 0, id)
   }
   return out
