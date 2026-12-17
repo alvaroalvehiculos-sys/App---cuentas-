@@ -232,10 +232,6 @@ export function Tablero(props: { pagina: PaginaId; d: Datos; ui: Ui; piezas: Pie
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-2" data-botones-tablero={pagina}>
-        <button className="flex items-center justify-center gap-1.5 rounded-2xl bg-white py-2.5 text-[14px] font-semibold text-petroleo" onClick={() => setGaleria(true)} data-abrir-widgets><LayoutGrid size={17} /> Widgets</button>
-        <button className={`flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-[14px] font-semibold ${editando ? 'bg-sube text-white' : 'bg-white text-petroleo'}`} onClick={() => (editando ? terminar() : setEditando(true))} data-ordenar>{editando ? <><Check size={17} /> Hecho</> : <><GripVertical size={17} /> Ordenar</>}</button>
-      </div>
       {editando && <p className="nota -mb-1 px-1" data-aviso-ordenar>Mantén pulsada una tarjeta y muévela a donde quieras. Con el botón rojo la quitas.</p>}
       <div ref={lista} className="relative flex select-none flex-col gap-3.5" style={{ WebkitTouchCallout: 'none' }} data-tablero-editando={editando ? '' : undefined}>
         {mostradas.map((p) => {
@@ -264,6 +260,10 @@ export function Tablero(props: { pagina: PaginaId; d: Datos; ui: Ui; piezas: Pie
           )
         })}
         {editando && !mostradas.length && <p className="nota px-1">No hay ninguna tarjeta. Añade alguna desde Widgets.</p>}
+      </div>
+      <div className="mt-1 grid grid-cols-2 gap-2" data-botones-tablero={pagina}>
+        <button className="flex items-center justify-center gap-1.5 rounded-2xl bg-white py-2.5 text-[14px] font-semibold text-petroleo" onClick={() => setGaleria(true)} data-abrir-widgets><LayoutGrid size={17} /> Widgets</button>
+        <button className={`flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-[14px] font-semibold ${editando ? 'bg-sube text-white' : 'bg-white text-petroleo'}`} onClick={() => (editando ? terminar() : setEditando(true))} data-ordenar>{editando ? <><Check size={17} /> Hecho</> : <><GripVertical size={17} /> Ordenar</>}</button>
       </div>
       {editando && (
         <button className="fixed bottom-[calc(env(safe-area-inset-bottom)+86px)] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-sube px-6 py-3 text-[15px] font-bold text-white shadow-[0_8px_20px_#0f9f7766]" onClick={terminar} data-hecho-flotante><Check size={18} strokeWidth={3} /> Hecho</button>
