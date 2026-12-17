@@ -398,7 +398,49 @@ export default function Presupuesto({ d, ui }: Props) {
             <div className="flex flex-wrap gap-1.5">{sinPresu.map((c) => <button key={c.n} className="rounded-full border border-linea bg-white px-3 py-1.5 text-[13px] font-semibold text-tinta2" onClick={() => hojaPresupuesto(c)}>{c.n}</button>)}</div>
           </div>
         )}
+        {(() => {
+          // Día a día: lo gastado frente a lo que tenéis puesto de presupuesto
+          const pv = pres.reduce((a, x) => a + x.b, 0), gv = pres.reduce((a, x) => a + x.sp, 0)
+          if (!pv && !gv) return null
+          const pasa = pv > 0 && gv > pv + 0.005
+          return (
+            <div className={`mt-2 rounded-[14px] px-3.5 py-3 ${pasa ? 'bg-baja/10' : 'bg-[#e6f5ef]'}`} data-suma-variables={pasa ? 'pasa' : 'bien'}>
+              <div className="flex items-baseline justify-between gap-2"><b className="text-[15px]">Total día a día</b><b className={`num text-[19px] font-extrabold ${pasa ? 'text-baja' : 'text-sube'}`}>{eur(gv)}</b></div>
+              <div className="mt-0.5 flex justify-between gap-2 text-[13px] text-tinta2"><span>Presupuesto puesto</span><b className="num text-tinta">{eur(pv)}</b></div>
+              {pv > 0 && <div className="mt-0.5 flex justify-between gap-2 text-[13px] text-tinta2"><span>{pasa ? 'Os habéis pasado' : 'Queda por gastar'}</span><b className={`num ${pasa ? 'text-baja' : 'text-sube'}`}>{eur(Math.abs(pv - gv))}</b></div>}
+            </div>
+          )
+        })()}
       </div>
+
+      {(fx.filas.length > 0 || pres.some((x) => x.b > 0)) && (() => {
+        // Fijos + día a día: lo previsto, lo que va saliendo y lo que entra
+        const pv = pres.reduce((a, x) => a + x.b, 0)
+        const prevTotal = fx.total + pv
+        const fijosReal = fx.filas.reduce((a, r) => a + r.pagado, 0)
+        const varReal = pres.reduce((a, x) => a + x.sp, 0)
+        const real = fijosReal + varReal
+        const pasa = real > prevTotal + 0.005
+        const margen = ing.total - prevTotal
+        return (
+          <div className={`rounded-[22px] p-4 ${pasa ? 'bg-baja/10' : 'bg-[#e6f5ef]'}`} data-total-todo={pasa ? 'pasa' : 'bien'}>
+            <div className="flex items-baseline justify-between gap-2"><b className="text-base">Fijos + día a día</b><b className={`num text-[22px] font-extrabold tracking-tight ${pasa ? 'text-baja' : 'text-sube'}`} data-total-real>{eur(real)}</b></div>
+            <div className="mt-0.5 text-right text-[12.5px] text-tinta2">gastado de <b className="num text-tinta">{eur(prevTotal)}</b> previstos</div>
+            <div className="mt-2"><Barra p={prevTotal ? real / prevTotal : 0} color={pasa ? '#e0533d' : '#0f9f77'} fondo="#ffffffb3" alto={10} /></div>
+            <div className="mt-3 flex flex-col gap-1 text-[13.5px] text-tinta2">
+              <div className="flex justify-between gap-2"><span>Gastos fijos</span><span className="num"><b className="text-tinta">{eurR(fijosReal)}</b> de {eurR(fx.total)}</span></div>
+              <div className="flex justify-between gap-2"><span>Día a día</span><span className={`num ${pv > 0 && varReal > pv + 0.005 ? 'text-baja' : ''}`}><b className={pv > 0 && varReal > pv + 0.005 ? 'text-baja' : 'text-tinta'}>{eurR(varReal)}</b> de {eurR(pv)}</span></div>
+            </div>
+            {ing.total > 0 && (
+              <div className="mt-3 border-t border-black/10 pt-3 text-[13.5px] text-tinta2" data-margen={margen >= 0 ? 'sobra' : 'falta'}>
+                <div className="flex justify-between gap-2"><span>Previsto que entre</span><b className="num text-tinta">{eurR(ing.total)}</b></div>
+                <div className="flex justify-between gap-2"><span>Previsto que salga</span><b className="num text-tinta">{eurR(prevTotal)}</b></div>
+                <div className="mt-1 flex justify-between gap-2 text-[14.5px]"><b className="text-tinta">{margen >= 0 ? 'Sobra si se cumple' : 'Falta si se cumple'}</b><b className={`num ${margen >= 0 ? 'text-sube' : 'text-baja'}`}>{margen >= 0 ? '+' : '−'}{eurR(Math.abs(margen))}</b></div>
+              </div>
+            )}
+          </div>
+        )
+      })()}
       <p className="nota px-1">Cuando os cobren un fijo, toca su <b>círculo</b> y queda apuntado. En fijos y en día a día, toca el <b>nombre</b> para ver la información del mes y el <b>dibujo</b> para editar o apuntar.</p>
     </div>
   )
