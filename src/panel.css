@@ -90,7 +90,7 @@ h1,.headline h1{font-size:clamp(1.55rem,2.4vw,2.12rem);line-height:1.16;font-wei
 .balance-stack{display:flex;flex-direction:column;min-width:0;border-radius:var(--round);overflow:hidden}
 .balance-stack .balance-art{flex:1}
 .balance-stack:has(.cuentas-vista) .balance-art{border-bottom-left-radius:0;border-bottom-right-radius:0}
-.cuentas-vista{background:var(--hair);display:grid;gap:1px;border:1px solid var(--hair);border-top:0;border-radius:0 0 var(--round) var(--round);overflow:hidden;container-type:inline-size}
+.cuentas-vista{background:var(--hair);display:flex;flex-direction:column;gap:1px;border:1px solid var(--hair);border-top:0;border-radius:0 0 var(--round) var(--round);overflow:hidden;container-type:inline-size}
 .cuentas-vista button{background:white;min-width:0;padding:14px 5px 16px;display:grid;align-content:space-between;gap:5px;text-align:center;overflow-wrap:anywhere;line-height:1.22}
 .cuentas-vista button:hover{background:#f6faf9}
 .cuentas-vista button:focus-visible{outline-offset:-3px}
@@ -100,6 +100,9 @@ h1,.headline h1{font-size:clamp(1.55rem,2.4vw,2.12rem);line-height:1.16;font-wei
 .cuentas-vista [data-cuenta-inicio=personal] svg{color:#496dba}
 .cuentas-vista b{font-size:clamp(.875rem,4.2cqw,1.14rem);letter-spacing:-.03em;font-weight:720}
 .cuentas-vista b.largo{font-size:clamp(.76rem,3.55cqw,1.08rem)}
+.cuentas-columnas{display:flex;gap:1px}
+.cuentas-columna{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.cuentas-columna button{flex:1;align-content:center}
 .cuentas-vista button[data-grande]{padding:14px 18px;display:flex;align-items:center;justify-content:space-between;text-align:left}
 .cuentas-vista button[data-grande] span{font-size:.95rem;color:#2f4a50}
 .cuentas-vista button[data-grande] b{font-size:1.45rem;letter-spacing:-.04em}
@@ -218,7 +221,7 @@ h1,.headline h1{font-size:clamp(1.55rem,2.4vw,2.12rem);line-height:1.16;font-wei
 /* Uso a una mano */
 @media(max-width:959px){
   :root{--gap:14px;--round:19px}
-  .page-wrap{padding-top:calc(16px + env(safe-area-inset-top))}
+  .page-wrap{padding-top:calc(38px + env(safe-area-inset-top))}
   .head-actions .primary-add{display:none}
   .head-actions{gap:6px}
   .head-actions button{width:39px;height:40px;padding:0;display:flex;min-height:40px;border-radius:12px}

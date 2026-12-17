@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, CalendarDays, ChevronDown, ChevronRight, CreditCard, Eye, EyeOff, Landmark, PiggyBank, Settings2, Wallet } from 'lucide-react'
 import type { Props } from '../ctx'
 import type { Cuenta } from '../types'
@@ -52,14 +52,18 @@ export function Saldo({d,ui,plan,abrir,conjunta}:Props & {plan:PlanMes; abrir:(c
       const iGrande = secundarias.findIndex(x => x.c.tipo === 'ahorro')
       const grande = iGrande >= 0 ? secundarias[iGrande] : null
       const resto = secundarias.filter((_, i) => i !== iGrande)
-      const n = resto.length
-      const cols = Math.max(1, n === 4 ? 2 : Math.min(3, n))
-      const sobra = n % cols
-      const ficha = ({c,cred,valor,Icono,etiqueta}: (typeof secundarias)[number], estilo: CSSProperties, esGrande = false) => {
+      // Cada persona en su columna (sus cuentas una encima de otra); las que no son de nadie, en otra
+      const sinTilde = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      const deQuien = (nombre: string) => cfg.personas.findIndex(p => p.trim() && new RegExp(`\\b${sinTilde(p.trim()).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(sinTilde(nombre)))
+      const columnas: (typeof secundarias)[] = []
+      cfg.personas.forEach((_, i) => { const suyas = resto.filter(x => deQuien(x.c.nombre) === i); if (suyas.length) columnas.push(suyas) })
+      const otras = resto.filter(x => deQuien(x.c.nombre) < 0)
+      if (otras.length) columnas.push(otras)
+      const ficha = ({c,cred,valor,Icono,etiqueta}: (typeof secundarias)[number], esGrande = false) => {
         const nombre = c.tipo === 'personal' ? c.nombre.replace(/^Cuenta de /i, '') || c.nombre : c.nombre
         const importe = valor == null ? 'Añadir saldo' : eur(valor)
         return <button key={c.id} data-cuenta-inicio={c.tipo} data-grande={esGrande ? '' : undefined}
-          style={{ ...estilo, background: `color-mix(in srgb, ${c.color} 16%, white)` }}
+          style={{ background: `color-mix(in srgb, ${c.color} 16%, white)` }}
           onClick={visible ? () => abrir(c) : () => mostrar(true)}
           aria-label={visible ? `${c.nombre}. ${etiqueta}. ${importe}` : 'Mostrar saldo de ' + c.nombre}>
           <span><Icono size={esGrande ? 18 : 16} aria-hidden="true" style={{ color: c.color }}/>{nombre}{cred && ' · ' + mesCorto(mes)}</span>
@@ -67,9 +71,11 @@ export function Saldo({d,ui,plan,abrir,conjunta}:Props & {plan:PlanMes; abrir:(c
         </button>
       }
       return (
-        <div className="cuentas-vista" style={{gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`}}>
-          {grande && ficha(grande, { gridColumn: '1 / -1' }, true)}
-          {resto.map((x, i) => ficha(x, i === n - 1 && sobra ? { gridColumn: `span ${cols - sobra + 1}` } : {}))}
+        <div className="cuentas-vista">
+          {grande && ficha(grande, true)}
+          {columnas.length > 0 && <div className="cuentas-columnas">
+            {columnas.map((col, i) => <div key={i} className="cuentas-columna">{col.map(x => ficha(x))}</div>)}
+          </div>}
         </div>
       )
     })()}
