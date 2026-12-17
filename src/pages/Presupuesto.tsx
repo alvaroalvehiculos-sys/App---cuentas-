@@ -364,6 +364,14 @@ export default function Presupuesto({ d, ui }: Props) {
                 : <button className="grid h-10 w-10 flex-none place-items-center rounded-full border-2 border-[#c4d0d4] bg-white text-[#c4d0d4] active:bg-sube active:text-white" aria-label={'Marcar pagado: ' + r.i.n} onClick={(e) => { e.stopPropagation(); void pagarFijo(r.i, r.i.a, false) }}><Check size={20} strokeWidth={3} /></button>}
           </div>
         ))}
+        {fx.filas.length > 0 && (
+          <div className="mt-1 rounded-[14px] bg-[#f2f5f6] px-3.5 py-3" data-suma-fijos>
+            <div className="flex items-baseline justify-between gap-2"><b className="text-[15px]">Total gastos fijos</b><b className="num text-[19px] font-extrabold" data-total-fijos>{eur(fx.total)}</b></div>
+            <div className="mt-0.5 text-[13px] text-tinta2">{fx.filas.length === 1 ? '1 gasto fijo' : `${fx.filas.length} gastos fijos`} en {mesNombre(k)}{ing.total > 0 && <> · son el <b className="num text-tinta">{Math.round((fx.total / ing.total) * 100)}%</b> de lo que entra</>}</div>
+            <div className="mt-2 flex justify-between gap-2 border-t border-linea pt-2 text-[13px] text-tinta2"><span>Ya pagado</span><b className="num text-sube">{eur(r2(fx.total - fx.pend))}</b></div>
+            <div className="mt-0.5 flex justify-between gap-2 text-[13px] text-tinta2"><span>{fx.pend > 0.005 ? 'Falta por pagar' : 'Todo pagado'}</span>{fx.pend > 0.005 && <b className="num text-aviso">{eur(fx.pend)}</b>}</div>
+          </div>
+        )}
         <button className="btn-gris mt-2 !min-h-11" onClick={() => hojaFijo()}><Plus size={18} />Añadir gasto fijo</button>
         {k === ui.hoy.slice(0, 7) && fx.filas.length > 0 && <button className="btn-gris mt-2 !min-h-11" onClick={abrirSiguiente} data-mes-siguiente><CalendarPlus size={18} />Pagar ya un gasto de {mesNombre(sig)}</button>}
       </div>
