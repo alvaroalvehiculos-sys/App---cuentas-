@@ -46,17 +46,36 @@ export function IconoCat(props: { cfg: Config; cat: string; t?: number }) {
 
 /** Hoja inferior modal */
 export function Hoja(props: { titulo: string; onCerrar: () => void; children: ReactNode; alta?: boolean; /** Botón a la izquierda del título (por ejemplo, el lápiz de editar) */ accion?: ReactNode }) {
+  const hoja = useRef<HTMLDivElement>(null)
+  const cerrar = useRef(props.onCerrar)
+  cerrar.current = props.onCerrar
   useEffect(() => {
+    const origen = document.activeElement as HTMLElement | null
+    const modal = hoja.current
+    if (!modal) return
+    const tecla = (e: KeyboardEvent) => {
+      if (document.querySelectorAll('[role=dialog]').item(document.querySelectorAll('[role=dialog]').length - 1) !== modal) return
+      if (e.key === 'Escape') { e.preventDefault(); cerrar.current(); return }
+      if (e.key !== 'Tab') return
+      const focos = Array.from(modal.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),input:not(:disabled),select,textarea,[tabindex="0"]')).filter(elemento => elemento.getClientRects().length)
+      const primero = focos[0], ultimo = focos.at(-1)
+      if (e.shiftKey && (document.activeElement===primero || document.activeElement===modal)) { e.preventDefault(); ultimo?.focus() }
+      else if (!e.shiftKey && document.activeElement===ultimo) { e.preventDefault(); primero?.focus() }
+    }
+    if (!modal.contains(document.activeElement)) modal.focus({ preventScroll:true })
+    document.addEventListener('keydown',tecla)
     const previo = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
+      document.removeEventListener('keydown',tecla)
       document.body.style.overflow = previo
+      origen?.focus({preventScroll:true})
     }
   }, [])
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-tinta/35" onClick={props.onCerrar}>
       <div
-        role="dialog"
+        role="dialog" ref={hoja} tabIndex={-1} aria-modal="true"
         aria-label={props.titulo}
         className={`animar-subir flex w-full max-w-[560px] flex-col overflow-y-auto rounded-t-[26px] bg-fondo px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] ${props.alta ? 'h-[calc(100dvh-env(safe-area-inset-top)-24px)]' : 'max-h-[92dvh]'}`}
         onClick={(e) => e.stopPropagation()}
@@ -148,7 +167,7 @@ export function Barra(props: { p: number; color: string; fondo?: string; alto?: 
 export interface CampoDef {
   k: string
   etiqueta: string
-  tipo: 'texto' | 'importe' | 'mes' | 'fecha' | 'check' | 'select' | 'area' | 'color'
+  tipo: 'clave' | 'pin' | 'texto' | 'importe' | 'mes' | 'fecha' | 'check' | 'select' | 'area' | 'color'
   opciones?: { v: string; t: string }[]
   ayuda?: string
 }
@@ -200,8 +219,8 @@ export function HojaForm(props: {
                 <input
                   id={'f-' + c.k}
                   className="campo num"
-                  type={c.tipo === 'mes' ? 'month' : c.tipo === 'fecha' ? 'date' : 'text'}
-                  inputMode={c.tipo === 'importe' ? 'decimal' : undefined}
+                  type={c.tipo === 'clave'||c.tipo === 'pin'?'password':c.tipo === 'mes' ? 'month' : c.tipo === 'fecha' ? 'date' : 'text'}
+                  inputMode={c.tipo === 'pin'?'numeric':c.tipo === 'importe' ? 'decimal' : undefined}
                   value={String(v[c.k] ?? '')}
                   onChange={(e) => pon(c.k, e.target.value)}
                 />

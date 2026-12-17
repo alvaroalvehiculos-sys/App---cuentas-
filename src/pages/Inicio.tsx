@@ -1,4 +1,7 @@
-import { CalendarCheck, ChevronRight, Pencil, CloudAlert, CloudCheck, Save, SlidersHorizontal, TriangleAlert, X } from 'lucide-react'
+import { CabeceraInicio } from '../components/Navegacion'
+import { Hoy, Saldo } from '../components/Portada'
+import { Evolucion } from '../components/Analisis'
+import { CalendarCheck, ChevronRight, Pencil, CloudAlert, CloudCheck, Save, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { FilaMov, Pildora, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, Hoja, HojaForm, IconoCat, Vacio } from '../components/ui'
@@ -6,8 +9,8 @@ import HojaTraspaso from '../components/HojaTraspaso'
 import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
 import { useNube } from '../lib/nube'
-import { haySaldo, ponerSaldo, planDeudas, delMes, estadoDeudas, estadoFijos, estadoIngresos, debeCredito, gastoDeHoy, esConj, gastoCredito, ordenDesc, planMes, presupuestos, saldoConjunta, saldoCuenta, tono } from '../lib/calc'
-import { aTexto, cap, eur, eurR, eurS, fechaCorta, fechaLarga, mesCorto, mesNombre, moverMes, num2, parseImporte } from '../lib/fmt'
+import { haySaldo, ponerSaldo, planDeudas, delMes, estadoDeudas, estadoFijos, estadoIngresos, debeCredito, gastoDeHoy, esConj, gastoCredito, ordenDesc, planMes, presupuestos, saldoConjunta, saldoCuenta } from '../lib/calc'
+import { aTexto, eur, eurR, fechaCorta, mesNombre, moverMes, parseImporte } from '../lib/fmt'
 import { cierreMes, cuandoToca, loQueViene } from '../lib/vista'
 import { ES_DEMO } from '../lib/demo'
 import { catDe } from '../lib/config'
@@ -18,10 +21,10 @@ export default function Inicio({ d, ui }: Props) {
   const { cfg, movs } = d
   const hoy = ui.hoy
   const plan = planMes(cfg, movs, hoy)
+  const fijos = plan.fijos
+  const pagadoFijos = fijos.filas.reduce((total, fila) => total + fila.pagado, 0)
   const gHoy = gastoDeHoy(cfg, movs, hoy, plan)
-  const [detalle, setDetalle] = useState(false)
   const nube = useNube()
-  const hora = new Date().getHours()
   const mes = plan.mes
   const nombreMes = mesNombre(mes)
   const empiezaAqui = !!cfg.fechaInicial && cfg.fechaInicial.startsWith(mes) && !cfg.fechaInicial.endsWith('-01')
@@ -89,7 +92,6 @@ export default function Inicio({ d, ui }: Props) {
     )
   }
 
-  const partes = num2(Math.abs(plan.saldo)).split(',')
   const conSaldo = haySaldo(cfg)
   const pres = presupuestos(cfg, movs, mes).filter((x) => x.b > 0)
   const ds = estadoDeudas(d.deudas, movs, hoy)
@@ -98,7 +100,7 @@ export default function Inicio({ d, ui }: Props) {
   const despues = ds.lista.filter((x) => x.queda > 0 && !x.auto && x.id !== sig?.id).slice(0, 2).map((x) => x.nombre)
   const np = sig?.inicial ? Math.min(1, sig.pagado / sig.inicial) : 0
   const ing = estadoIngresos(cfg, movs, mes)
-  const ultimos = [...movs].sort(ordenDesc).slice(0, 3)
+  const ultimos = [...movs, ...d.traspasos].sort(ordenDesc).slice(0, 4)
   const colorPlan = plan.estado === 'mal' ? '#e0533d' : plan.estado === 'ojo' ? '#d98a12' : '#0f9f77'
   const frac = plan.libre > 0 ? Math.min(1, plan.diasQuedan / plan.diasMes) : 1
   const viene = loQueViene(cfg, d.deudas, movs, hoy)
@@ -107,48 +109,15 @@ export default function Inicio({ d, ui }: Props) {
   const mesAnt = moverMes(mes, -1)
   const cierre = Number(hoy.slice(8)) <= 7 ? cierreMes(cfg, d.deudas, movs, mesAnt) : null
   // Recordatorio de copia: solo si no está compartida en la nube y hay algo que perder
-  const [posponer, setPosponer] = useState(() => localStorage.getItem('copiaLuego') ?? '')
-  const ultimaCopia = localStorage.getItem('copia') ?? ''
+  const [posponer, setPosponer] = useState(() => ES_DEMO ? '' : localStorage.getItem('copiaLuego') ?? '')
+  const ultimaCopia = ES_DEMO ? '' : localStorage.getItem('copia') ?? ''
   const haceDias = (f: string) => (f ? Math.round((Date.parse(hoy) - Date.parse(f)) / 864e5) : 999)
   const pideCopia = !ES_DEMO && !nube.conectada && movs.length >= 15 && haceDias(ultimaCopia) > 30 && haceDias(posponer) > 14
   const [todoViene, setTodoViene] = useState(false)
   const [verViene, setVerViene] = useState(false)
   const irPresu = () => { ui.setMesVista(mes); ui.ir('presupuesto') }
 
-  const piezas: Pieza[] = [
-    { id: "i-hoy", titulo: "Hoy llevas gastado", desc: "El círculo de lo gastado hoy frente a lo que podéis gastar al día.", el: gHoy ? (() => {
-        const t = tono(gHoy.p)
-        const R = 54, C = 2 * Math.PI * R, lleno = Math.min(gHoy.p, 1)
-        return (
-          <div className="tarjeta" data-hoy>
-            <TituloTarjeta derecha={<span className="pildora !text-[13px] !font-bold" style={{ background: t.track, color: t.text }}>{gHoy.aviso}</span>}>Hoy llevas gastado</TituloTarjeta>
-            <div className="mt-3.5 flex items-center gap-[18px]">
-              <div className="relative h-32 w-32 flex-none">
-                <svg width="128" height="128" viewBox="0 0 128 128" className="-rotate-90">
-                  <circle cx="64" cy="64" r={R} fill="none" stroke={t.track} strokeWidth="13" />
-                  <circle cx="64" cy="64" r={R} fill="none" stroke={t.fill} strokeWidth="13" strokeLinecap="round" strokeOpacity={lleno > 0 ? 1 : 0} strokeDasharray={`${(C * lleno).toFixed(1)} ${C.toFixed(1)}`} />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <div className="num text-[29px] font-extrabold leading-none tracking-tight" style={gHoy.p >= 0.85 ? { color: t.text } : undefined}>{eurR(gHoy.g)}</div>
-                  <div className="mt-1 text-[12.5px] font-medium text-apagado">de {eurR(gHoy.limite)} hoy</div>
-                </div>
-              </div>
-              <div>
-                <div className="text-[13px] font-semibold text-apagado">{gHoy.queda >= 0 ? 'Te quedan para hoy' : 'Te has pasado'}</div>
-                <div className="num mb-2 mt-0.5 text-[26px] font-extrabold tracking-tight" style={{ color: t.text }}>{eurR(Math.abs(gHoy.queda))}</div>
-                <p className="text-[14.5px] leading-snug text-tinta2">
-                  {gHoy.queda < 0 ? `Mañana tendréis un poco menos para llegar al ${plan.diasMes}.` : gHoy.p < 0.6 ? 'Vas bien. Lo que no gastes hoy se suma a mañana.' : 'Estás cerca del límite de hoy. Mejor parar aquí.'}
-                </p>
-              </div>
-            </div>
-            <div className="mt-4 flex items-center justify-between gap-2 border-t border-linea pt-3 text-[13.5px] text-tinta2">
-              <span>Hasta el {plan.diasMes}: <b className="num text-tinta">{eurR(gHoy.disp)}</b> · {plan.diasQuedan} {plan.diasQuedan === 1 ? 'día' : 'días'}</span>
-              <button className="whitespace-nowrap font-bold text-[#2b5d6b]" onClick={() => setDetalle(!detalle)}>{detalle ? 'Ocultar detalle ▴' : 'Ver detalle ▾'}</button>
-            </div>
-          </div>
-        )
-      })() : null },
-    { id: "i-gastar", titulo: "Para gastar hasta fin de mes", desc: "Lo que podéis gastar hasta fin de mes y cómo va el mes.", el: (!gHoy || detalle) ? (
+  const detalle = (
         <div className="tarjeta" data-plan>
           <TituloTarjeta derecha={<Pildora tono={plan.estado}>{plan.libre < 0 ? 'No llega' : plan.estado === 'ojo' ? 'Cuidado' : plan.conPlan ? 'Según el plan' : 'Vas bien'}</Pildora>}>
             Para gastar hasta el {plan.diasMes}
@@ -198,7 +167,12 @@ export default function Inicio({ d, ui }: Props) {
             <p className="nota mt-3 border-t border-linea pt-3">Empezasteis a apuntar el {fechaCorta(cfg.fechaInicial!)}. Lo gastado antes ya está descontado del saldo. Si queréis ver en qué se fue, apuntadlo con su fecha (botón +, «Otro día»): no se resta otra vez.</p>
           )}
         </div>
-      ) : null },
+      )
+  const abrirConjunta = () => conSaldo ? ui.hoja(<HojaCuenta d={d} ui={ui} cuenta={null} mes={mes} onEditar={editarConjunta} />) : editarConjunta()
+  const piezas: Pieza[] = [
+    { id: 'i-saldo', titulo: 'Cuenta conjunta', desc: 'Saldo y cuentas de casa.', fija:true, el: <Saldo d={d} ui={ui} plan={plan} abrir={abrirCuenta} conjunta={abrirConjunta}/> },
+    { id: 'i-hoy', titulo: 'Disponible hoy', desc: 'Lo que podéis gastar hoy y cómo se calcula.', el: <Hoy d={d} ui={ui} plan={plan} g={gHoy} detalle={detalle}/> },
+    { id: 'i-grafica', titulo: 'Evolución del gasto', desc: 'Compara el gasto acumulado con el mes anterior.', el: <Evolucion d={d} ui={ui}/> },
     { id: "i-cierre", titulo: "Así fue el mes pasado", desc: "Aviso del resumen del mes que acaba de terminar.", el: cierre ? (
         <button className="flex items-center gap-3 rounded-[22px] bg-white p-4 text-left" onClick={() => { ui.setMesVista(mesAnt); ui.ir('resumen') }} data-cierre-aviso>
           <span className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-sube/10 text-sube"><CalendarCheck size={22} /></span>
@@ -213,11 +187,11 @@ export default function Inicio({ d, ui }: Props) {
           <button className="grid h-9 w-9 flex-none place-items-center rounded-full bg-fondo text-apagado" aria-label="Ahora no" onClick={() => { localStorage.setItem('copiaLuego', hoy); setPosponer(hoy) }}><X size={18} /></button>
         </div>
       ) : null },
-    { id: "i-viene", titulo: "Lo que viene", desc: "Lo que falta por entrar y salir este mes y cómo acabará la cuenta.", el: (viene.hay || viene.avisos.length > 0) ? (
+    { id: "i-viene", titulo: "Lo que viene", desc: "Lo que falta por entrar y salir este mes y cómo acabará la cuenta.", el: (viene.hay || viene.avisos.length > 0 || plan.fijos.filas.length > 0) ? (
         <div className="tarjeta" data-viene>
           <TituloTarjeta derecha={viene.finMes < 0 ? <Pildora tono="mal">No llega</Pildora> : viene.meta != null ? <Pildora tono={viene.finMes >= viene.meta ? 'bien' : 'ojo'}>{viene.finMes >= viene.meta ? 'Llegáis a la meta' : 'Por debajo de la meta'}</Pildora> : undefined}>Lo que viene</TituloTarjeta>
           {viene.hay && <>
-            <div className="text-[13px] font-semibold text-apagado">El día {viene.diasMes} quedarán en la conjunta</div>
+            <div className="text-[13px] font-semibold text-apagado">Saldo estimado para el {viene.diasMes} de {nombreMes}</div>
             <div className={`num mt-0.5 text-[30px] font-extrabold leading-tight tracking-tight ${viene.finMes < 0 ? 'text-baja' : ''}`} data-finmes>{E(Math.round(viene.finMes)).replace(',00', '')}</div>
           </>}
           {viene.avisos.length > 0 && (
@@ -235,6 +209,7 @@ export default function Inicio({ d, ui }: Props) {
               <b>De aquí a 7 días:</b>{viene.semana.sale > 0 ? <> salen {eurR(viene.semana.sale)}</> : ''}{viene.semana.sale > 0 && viene.semana.entra > 0 ? ' y' : ''}{viene.semana.entra > 0 ? <> entran {eurR(viene.semana.entra)}</> : ''}.
             </div>
           )}
+          <button className="mt-3 flex w-full items-center gap-2 text-sm text-tinta2" onClick={()=>ui.hoja(<HojaGrupo d={d} ui={ui} cat={null} mes={mes}/>)}><CalendarCheck size={17}/> Recibos pendientes <b className="ml-auto">{eur(plan.fijos.pend)}</b><ChevronRight size={16}/></button>
           {viene.hay && <button className="mt-3 w-full border-t border-linea pt-3 text-left text-[13.5px] font-bold text-[#2b5d6b]" onClick={() => setVerViene(!verViene)} aria-expanded={verViene} data-verviene>{verViene ? 'Ocultar el detalle ▴' : pasos.length ? `Ver las cuentas y los ${pasos.length} pagos y cobros que faltan ▾` : 'Ver las cuentas ▾'}</button>}
           {verViene && viene.hay && <>
             <div className="mt-3 flex flex-col gap-1.5 rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13px] text-tinta2">
@@ -261,34 +236,34 @@ export default function Inicio({ d, ui }: Props) {
           {verViene && viene.hay && <p className="nota mt-2.5">Es una previsión: cuenta con que entra y sale todo lo previsto{viene.diario > 0 ? ' y con que gastáis lo que queda del presupuesto' : ''}.</p>}
         </div>
       ) : null },
-    { id: "i-queda", titulo: "¿Cuánto me queda por gastar?", desc: "Las categorías del día a día con lo que queda en cada una.", el: <>
-      <Seccion titulo="¿Cuánto me queda por gastar?" enlace="Ver todo" onEnlace={() => { ui.setMesVista(mes); ui.ir('presupuesto') }} />
-      <div className="tarjeta !px-4 !py-1.5">
-        {pres.map((x) => {
-          const pasado = x.sp - x.b, t = tono(x.p)
-          return (
-            <button key={x.c.n} className="flex w-full flex-col gap-[7px] border-linea py-3 text-left [&+&]:border-t" onClick={() => ui.hoja(<HojaGrupo d={d} ui={ui} cat={x.c.n} mes={mes} />)} data-grupo>
-              <div className="flex items-center gap-2.5">
-                <IconoCat cfg={cfg} cat={x.c.n} t={36} />
-                <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{x.c.n}</span>
-                <span className="num whitespace-nowrap text-sm font-bold" style={{ color: t.text }}>{pasado > 0.005 ? 'te has pasado ' + eurR(pasado) : 'quedan ' + eurR(x.b - x.sp)}</span>
-              </div>
-              <Barra p={x.p} color={t.fill} fondo={t.track} alto={10} minimo />
-              <div className="num text-xs text-tinta2">Gastado {eurR(x.sp)} de {eurR(x.b)}</div>
-            </button>
-          )
+    { id: "i-queda", titulo: "Presupuestos", desc: "El gasto frente al límite de cada categoría.", el:
+      <section className="panel budgets">
+        <div className="panel-head"><h2>Presupuestos</h2><button className="see-link" onClick={irPresu}>Ver todo<ChevronRight size={16}/></button></div>
+        {!pres.length && <div className="panel-empty"><CalendarCheck size={30}/>Pon un límite de gasto para cada categoría.<button className="enlace" onClick={irPresu}>Crear presupuesto</button></div>}
+        {pres.slice(0,4).map(x=>{
+          const pasado=x.sp>x.b+0.005
+          return <button key={x.c.n} className="budget-row" data-grupo onClick={()=>ui.hoja(<HojaGrupo d={d} ui={ui} cat={x.c.n} mes={mes}/>)}>
+            <IconoCat cfg={cfg} cat={x.c.n} t={39}/>
+            <div><div><b>{x.c.n}</b><span className={pasado?'over':''}><strong>{eurR(x.sp)}</strong> / {eurR(x.b)}</span></div>
+              <Barra p={x.p} color={pasado?'#ce4c42':x.c.c} fondo="#edf1f3" alto={7}/>
+              {pasado && <small className="text-baja">Exceso de {eur(x.sp-x.b)}</small>}
+            </div>
+          </button>
         })}
-        <button className="flex w-full flex-col gap-[7px] border-linea py-3 text-left [&+&]:border-t" onClick={() => ui.hoja(<HojaGrupo d={d} ui={ui} cat={null} mes={mes} />)} data-grupo-fijos>
-          <div className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 flex-none place-items-center rounded-[11px] bg-tinta/10"><CalendarCheck size={18} /></span>
-            <span className="min-w-0 flex-1 truncate text-[15px] font-bold">Gastos fijos</span>
-            <span className="num whitespace-nowrap text-sm font-bold" style={{ color: tono(0).text }}>{!plan.fijos.filas.length ? 'sin apuntar' : plan.fijos.pend > 0 ? 'faltan ' + eurR(plan.fijos.pend) : 'todo pagado'}</span>
+        {pres.length>4&&<button className="enlace" onClick={irPresu}>Ver {pres.length-4} más</button>}
+        <button className="budget-row fijos-row" data-grupo-fijos
+          onClick={() => fijos.filas.length ? ui.hoja(<HojaGrupo d={d} ui={ui} cat={null} mes={mes}/>) : irPresu()}>
+          <span><CalendarCheck size={20}/></span>
+          <div>
+            <div><b>Gastos fijos</b><span>{fijos.filas.length ? <strong>{eur(pagadoFijos)}</strong> : 'Añadir'}</span></div>
+            <Barra p={fijos.total ? (fijos.total-fijos.pend)/fijos.total : 0} color="#008465" fondo="#e4f2ee" alto={7}/>
+            {fijos.filas.length ? <small>
+              <span>{fijos.pagados} de {fijos.filas.length} pagados</span>
+              <span>{fijos.pend > 0 ? 'Faltan ' + eur(fijos.pend) : 'Todo pagado'}</span>
+            </small> : <small>Configura tus recibos en Presupuesto</small>}
           </div>
-          <Barra p={plan.fijos.total ? (plan.fijos.total - plan.fijos.pend) / plan.fijos.total : 0} color={tono(0).fill} fondo={tono(0).track} alto={10} />
-          <div className="num text-xs text-tinta2">{plan.fijos.filas.length ? `${plan.fijos.pagados} de ${plan.fijos.filas.length} pagados · ${eurR(plan.fijos.total)} al mes` : 'Añadidlos en Presupuesto'}</div>
         </button>
-      </div>
-      </> },
+      </section> },
     { id: "i-camino", titulo: "Camino a cero deudas", desc: "Resumen de las deudas y lo que falta.", el: <>
       <Seccion titulo="Camino a cero deudas" enlace="Ver deudas" onEnlace={() => ui.ir('deudas')} />
       <button className="tarjeta text-left" onClick={() => ui.ir('deudas')} data-camino>
@@ -326,80 +301,20 @@ export default function Inicio({ d, ui }: Props) {
       </> },
     { id: "i-ultimos", titulo: "Últimos movimientos", desc: "Lo último que habéis apuntado.", el: <>
       <div className="tarjeta">
-        <TituloTarjeta derecha={<button className="enlace" onClick={() => { ui.buscar(''); ui.ir('movimientos') }}>Ver todos</button>}>Últimos movimientos</TituloTarjeta>
+        <TituloTarjeta derecha={<button className="see-link" onClick={() => { ui.buscar(''); ui.setMesVista(mes); ui.ir('movimientos') }}>Ver todos<ChevronRight size={16}/></button>}>Últimos movimientos</TituloTarjeta>
         {ultimos.length ? ultimos.map((m) => <FilaMov key={m.id} d={d} ui={ui} m={m} conFecha />) : <Vacio>Aún no habéis apuntado nada.<br />Toca el botón <b>+</b> para añadir el primer gasto.</Vacio>}
       </div>
       </> },
   ]
 
+  const orden = ['i-saldo','i-hoy','i-grafica','i-queda','i-ultimos','i-viene','i-camino','i-cierre','i-copia']
+  piezas.sort((a,b)=>orden.indexOf(a.id)-orden.indexOf(b.id))
   return (
-    <div className="flex flex-col gap-3.5">
-      <div className="-mx-[18px] -mt-[calc(env(safe-area-inset-top)+30px)] flex flex-col gap-3.5 rounded-b-[30px] bg-tinta px-[22px] pb-[22px] pt-[calc(env(safe-area-inset-top)+36px)] text-white">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="text-[13px] font-medium text-[#b9d3dc]">{hora < 14 ? 'Buenos días' : hora < 21 ? 'Buenas tardes' : 'Buenas noches'} · {fechaLarga(hoy)}</div>
-            <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight">Nuestras cuentas</h1>
-            {nube.conectada && (
-              <div className={`mt-1 flex items-center gap-1.5 text-[12px] font-semibold ${nube.error ? 'text-[#ffb4a6]' : 'text-[#8fd9c2]'}`} data-nube-inicio>
-                {nube.error ? <CloudAlert size={14} /> : <CloudCheck size={14} />}{nube.error ? 'Sin poner al día: se hará al volver la conexión' : 'Compartido y al día'}
-              </div>
-            )}
-          </div>
-          <button className="grid h-[42px] w-[42px] place-items-center rounded-[14px] bg-hero" onClick={() => ui.ir('ajustes')} aria-label="Ajustes"><SlidersHorizontal size={20} /></button>
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[15px] font-semibold text-[#b9d3dc]">{cap(nombreMes)}</span>
-          <span className="whitespace-nowrap rounded-full bg-hero px-3 py-1.5 text-[13px] font-bold text-[#ddf0f5]">{plan.diasQuedan === 1 ? 'Último día del mes' : `${plan.diasQuedan} días para fin de mes`}</span>
-        </div>
-        <button className="py-1 text-center" onClick={() => (conSaldo ? ui.hoja(<HojaCuenta d={d} ui={ui} cuenta={null} mes={mes} onEditar={editarConjunta} />) : editarConjunta())} data-conjunta>
-          <div className="text-sm font-medium text-[#b9d3dc]">Saldo en la conjunta</div>
-          <div className="num mt-0.5 text-[52px] font-extrabold leading-[1.05] tracking-tight" data-saldo>
-            <span className={plan.saldo < 0 ? 'text-[#ffb4a6]' : ''}>{plan.saldo < 0 ? '−' : ''}{partes[0]}<small className="text-[26px] font-bold opacity-80">,{partes[1]} €</small></span>
-          </div>
-          {conSaldo
-            ? <div className="mt-1 text-xs text-[#9fc0c9]">Partiendo de {eur(cfg.saldoInicial!)} el {fechaCorta(cfg.fechaInicial!)}</div>
-            : <>
-                <div className="mt-1 text-xs text-[#9fc0c9]">De momento solo cuenta lo apuntado, partiendo de cero.</div>
-                <div className="mt-2 inline-block rounded-full bg-sube px-4 py-2 text-[13px] font-bold text-white">Poner el saldo real del banco</div>
-              </>}
-        </button>
-        {cfg.cuentas.length > 0 && (() => {
-          const ficha = (c: Cuenta, grande = false) => {
-            const cred = c.tipo === 'credito'
-            const s = cred ? debeCredito(cfg, movs, c.id, mes) : saldoCuenta(cfg, movs, c.id)
-            return (
-              <button key={c.id} className={`min-w-0 rounded-[14px] border-l-4 bg-hero text-left ${grande ? 'flex items-center justify-between gap-3 px-3.5 py-3' : 'px-2.5 pb-2 pt-2.5'}`} style={{ borderLeftColor: c.color }} onClick={() => abrirCuenta(c)} data-cuenta>
-                <div className="min-w-0">
-                  <div className={`flex items-center gap-1.5 truncate text-[#b9d3dc] ${grande ? 'text-[13px] font-semibold' : 'text-[11px]'}`}><i className="h-[9px] w-[9px] flex-none rounded-full" style={{ background: c.color }} />{c.nombre}</div>
-                  {grande && <div className="mt-px truncate text-[11px] text-[#9fc0c9]">{s == null ? 'Toca y ponlo' : 'Colchón'}</div>}
-                </div>
-                <div className={`num whitespace-nowrap font-bold ${grande ? 'text-[24px] font-extrabold tracking-tight' : 'mt-1 text-[15px]'}`}>{s == null ? '—' : eurS(s)}</div>
-                {!grande && <div className="mt-px truncate text-[10.5px] text-[#9fc0c9]">{cred ? `Se cobra en ${mesCorto(moverMes(mes, 1))}` : s == null ? 'Toca y ponlo' : c.tipo === 'ahorro' ? 'Colchón' : 'Cuenta personal'}</div>}
-              </button>
-            )
-          }
-          // Ordenado: el ahorro a lo ancho y, debajo, una columna por persona con las cuentas que llevan su nombre
-          const sin = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-          const ahorros = cfg.cuentas.filter((c) => c.tipo === 'ahorro'), resto = cfg.cuentas.filter((c) => c.tipo !== 'ahorro')
-          const de = (p: string) => resto.filter((c) => sin(c.nombre).split(/\s+/).includes(sin(p)))
-          const [p1, p2] = cfg.personas
-          const cols = cfg.personas.length === 2 ? [de(p2), de(p1)] : []
-          const porPersona = cols.length === 2 && cols[0].length > 0 && cols[1].length > 0
-          const sueltas = porPersona ? resto.filter((c) => !cols[0].includes(c) && !cols[1].includes(c)) : resto
-          return (
-            <div className="flex flex-col gap-2" data-cuentas>
-              {ahorros.map((c) => ficha(c, true))}
-              {porPersona && (
-                <div className="grid grid-cols-2 gap-2">
-                  {cols.map((col, n) => <div key={n} className="flex min-w-0 flex-col gap-2" data-columna={n ? p1 : p2}>{col.map((c) => ficha(c))}</div>)}
-                </div>
-              )}
-              {sueltas.length > 0 && <div className="grid grid-cols-2 gap-2">{sueltas.map((c) => ficha(c))}</div>}
-            </div>
-          )
-        })()}
-      </div>
-
+    <div className="home">
+      <CabeceraInicio d={d} ui={ui}/>
+      {nube.conectada && <div className="flex items-center gap-1.5 text-sm" data-nube-inicio>
+        {nube.error ? <CloudAlert size={16}/> : <CloudCheck size={16}/>}{nube.error?'Pendiente de sincronización':'Compartido y al día'}
+      </div>}
       <Tablero pagina="inicio" d={d} ui={ui} piezas={piezas} />
     </div>
   )
@@ -423,7 +338,10 @@ function HojaGrupo({ d, ui, cat, mes }: Props & { cat: string | null; mes: strin
   const fijos = cat ? null : estadoFijos(d.cfg, d.movs, mes)
   // En los fijos cuentan los pagos enlazados y los que la app reconoce por su categoría
   const ids = new Set(fijos?.filas.flatMap((r) => (r.m ? [r.m.id] : [])))
-  const lista = delMes(d.movs, mes).filter((m) => m.tipo === 'gasto' && (cat ? m.categoria === cat : !!m.fijo || ids.has(m.id))).sort(ordenDesc)
+  const parciales = new Set(fijos?.filas.filter((r) => r.i.multi).map((r) => r.i.id))
+  const lista = delMes(d.movs, mes).filter((m) => m.tipo === 'gasto' && (
+    cat ? m.categoria === cat : ids.has(m.id) || (!!m.fijo && parciales.has(m.fijo))
+  )).sort(ordenDesc)
   const total = lista.reduce((a, m) => a + m.importe, 0)
   // El lápiz sube o baja el presupuesto de este grupo
   const cambiarPresu = () => {

@@ -1,6 +1,12 @@
 import { ES_DEMO } from './demo'
 // Cifrado de la copia de seguridad (AES-GCM con clave sacada de la contraseña) y bloqueo con PIN.
-const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer)))
+// El tamaño de una copia puede superar el máximo de argumentos de una llamada.
+function b64(b: ArrayBuffer | Uint8Array) {
+  const bytes = b instanceof Uint8Array ? b : new Uint8Array(b)
+  let binario = ''
+  for (let i=0; i<bytes.length; i+=8192) binario += String.fromCharCode(...bytes.subarray(i,i+8192))
+  return btoa(binario)
+}
 const deB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 const VUELTAS = 250000
 

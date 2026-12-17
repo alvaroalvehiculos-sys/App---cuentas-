@@ -79,7 +79,7 @@ export const Pildora = (p: { tono: keyof typeof TONOS; children: React.ReactNode
 
 /** Tarjeta que se abre y se cierra tocando el título. Recuerda cómo la dejaste. */
 export function Plegable(props: { id: string; titulo: React.ReactNode; resumen?: React.ReactNode; derecha?: React.ReactNode; abierta?: boolean; children: React.ReactNode }) {
-  const [on, setOn] = useState(() => (localStorage.getItem('pl-' + props.id) ?? (props.abierta ? '1' : '0')) === '1')
+  const [on, setOn] = useState(() => ((ES_DEMO ? null : localStorage.getItem('pl-' + props.id)) ?? (props.abierta ? '1' : '0')) === '1')
   const cambiar = () => { if (!ES_DEMO) localStorage.setItem('pl-' + props.id, on ? '0' : '1'); setOn(!on) }
   return (
     <div className="tarjeta" data-plegable={props.id}>

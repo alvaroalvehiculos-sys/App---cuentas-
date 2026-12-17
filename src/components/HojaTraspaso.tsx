@@ -13,7 +13,7 @@ export default function HojaTraspaso({ d, ui, mov, previo }: Props & { mov?: Mov
   const sitios = [{ v: 'conjunta', t: 'Conjunta' }, ...cfg.cuentas.filter((c) => c.tipo !== 'credito').map((c) => ({ v: c.id, t: c.nombre }))]
   const tarjetas = cfg.cuentas.filter((c) => c.tipo === 'credito')
   const destinos = [...sitios, ...tarjetas.map((c) => ({ v: c.id, t: `Pagar ${c.nombre} (cuando la cobran)` }))]
-  const quien = localStorage.getItem('quien') || cfg.personas[0] || ''
+  const quien = (!ES_DEMO && localStorage.getItem('quien')) || cfg.personas[0] || ''
   const de = mov?.pago ?? previo?.de ?? cfg.cuentas.find((c) => c.tipo === 'personal')?.id ?? 'conjunta'
   const a = mov?.a ?? previo?.a ?? (de === 'conjunta' ? sitios[1]?.v ?? 'conjunta' : 'conjunta')
   const tarjeta = tarjetas.find((c) => c.id === a)

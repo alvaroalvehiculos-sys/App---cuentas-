@@ -1,3 +1,4 @@
+import { ES_DEMO } from './lib/demo'
 import type { ReactNode } from 'react'
 import type { Datos, Mov, Tipo } from './types'
 
@@ -10,7 +11,7 @@ export interface Ui {
   hoja: (n: ReactNode | null) => void
   cerrar: () => void
   /** Alta o edición de un movimiento */
-  mov: (m?: Mov | null, previo?: { tipo?: Tipo; cat?: string; pago?: string; quien?: string }) => void
+  mov: (m?: Mov | null, previo?: { tipo?: Tipo; cat?: string; pago?: string; quien?: string; importe?: number }) => void
   mesVista: string
   setMesVista: (k: string) => void
   buscar: (q: string) => void
@@ -20,6 +21,6 @@ export interface Props {
   ui: Ui
 }
 export const quienUltimo = (d: Datos) => {
-  const q = localStorage.getItem('quien')
+  const q = ES_DEMO ? null : localStorage.getItem('quien')
   return q && d.cfg.personas.includes(q) ? q : d.cfg.personas[0] ?? ''
 }

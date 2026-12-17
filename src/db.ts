@@ -1,7 +1,8 @@
+import { IDBFactory, IDBKeyRange as RangoMemoria } from 'fake-indexeddb'
 import Dexie, { type Table } from 'dexie'
 import { cierreDeMes } from './lib/calc'
 import { configInicial } from './lib/config'
-import { datosDemo, ES_DEMO } from './lib/demo'
+import { datosDemo, ES_DEMO, marcarDemo } from './lib/demo'
 import { cambiosFijos } from './lib/planArchivo'
 import { cifrar, descifrar, estaCifrado } from './lib/seguro'
 import type { Config, Deuda, Hito, MesPlan, Mov } from './types'
@@ -10,13 +11,14 @@ class Base extends Dexie {
   movs!: Table<Mov, string>
   deudas!: Table<Deuda, string>
   ajustes!: Table<{ clave: string; valor: unknown }, string>
-  constructor() {
-    // El ejemplo («?demo») vive en una base de datos aparte: nunca toca los datos de verdad
-    super(ES_DEMO ? 'cuentas-demo' : 'cuentas2')
+  constructor(temporal = false) {
+    super(temporal ? 'cuentas-demo' : 'cuentas2', temporal
+      ? { indexedDB: new IDBFactory(), IDBKeyRange: RangoMemoria }
+      : undefined)
     this.version(1).stores({ movs: 'id, fecha', deudas: 'id', ajustes: 'clave' })
   }
 }
-export const db = new Base()
+export let db = new Base(ES_DEMO)
 export const nuevoId = () => crypto.randomUUID()
 
 export async function leerConfig(): Promise<Config | null> {
@@ -165,16 +167,19 @@ export async function importar(json: string): Promise<void> {
   if (!ES_DEMO && localStorage.getItem('nube')) localStorage.setItem('nube-subir', '1')
 }
 
-/** Rellena el ejemplo desde cero con las cifras inventadas (solo con «?demo») */
-export async function sembrarDemo(): Promise<void> {
-  if (!ES_DEMO) return
+/** Cada vista de ejemplo usa memoria aislada. Nunca vaciamos ni sembramos la base real. */
+export async function abrirDemo(): Promise<void> {
+  const temporal = new Base(true)
   const d = datosDemo()
-  await db.transaction('rw', db.movs, db.deudas, db.ajustes, async () => {
-    await Promise.all([db.movs.clear(), db.deudas.clear(), db.ajustes.clear()])
-    await db.movs.bulkPut(d.movs)
-    await db.deudas.bulkPut(d.deudas)
-    await db.ajustes.put({ clave: 'config', valor: d.config })
+  await temporal.transaction('rw', temporal.movs, temporal.deudas, temporal.ajustes, async () => {
+    await temporal.movs.bulkPut(d.movs)
+    await temporal.deudas.bulkPut(d.deudas)
+    await temporal.ajustes.put({ clave: 'config', valor: d.config })
   })
+  const anterior = db
+  db = temporal
+  marcarDemo()
+  anterior.close()
 }
 
 /** Trae de golpe una tanda de movimientos (de un archivo); se puede deshacer entera */

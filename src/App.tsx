@@ -1,3 +1,4 @@
+import { Lateral, FranjaDemo, Marca } from './components/Navegacion'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ChartPie, CreditCard, Flag, House, Info, List, PiggyBank, Plus, TrendingDown } from 'lucide-react'
 import { flushSync } from 'react-dom'
@@ -25,13 +26,13 @@ import Presupuesto from './pages/Presupuesto'
 import Resumen from './pages/Resumen'
 import type { Datos } from './types'
 
-/** Abajo solo hay tres pestañas; «Gastos» reúne movimientos, presupuesto y resumen */
+/** «Gastos» reúne movimientos, presupuesto, resumen y la franja Info. */
 const GASTOS: Vista[] = ['movimientos', 'presupuesto', 'resumen', 'info']
 const ABAJO: { id: Vista; texto: string; icono: typeof House; de: Vista[] }[] = [
   { id: 'inicio', texto: 'Inicio', icono: House, de: ['inicio', 'ajustes'] },
+  { id: 'movimientos', texto: 'Gastos', icono: List, de: GASTOS },
   { id: 'ahorro', texto: 'Ahorro', icono: PiggyBank, de: ['ahorro'] },
   { id: 'deudas', texto: 'Deudas', icono: TrendingDown, de: ['deudas'] },
-  { id: 'movimientos', texto: 'Gastos', icono: List, de: GASTOS },
   { id: 'plan', texto: 'Plan', icono: Flag, de: ['plan'] },
 ]
 /** Orden de las páginas al deslizar de lado */
@@ -116,9 +117,9 @@ export default function App() {
   }, [cfg, movsTodos, deudasTodas])
 
   // La franja de la hora y la batería toma el color del fondo: oscuro en Inicio (cabecera oscura) y con el PIN
-  const oscuro = cerrada || vista === 'inicio'
+  const oscuro = cerrada
   useLayoutEffect(() => {
-    const color = oscuro && cfg !== false ? '#0d2b36' : '#eef3f4'
+    const color = oscuro ? '#0d2b36' : '#f4f7f8'
     document.documentElement.style.backgroundColor = color
     document.body.style.backgroundColor = color
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', color)
@@ -157,10 +158,10 @@ export default function App() {
   const idx = BARRA.findIndex((b) => b.id === vista)
   const alTocar = (e: React.TouchEvent) => {
     gesto.current = null
-    if (idx < 0 || hoja || e.touches.length !== 1) return
+    if (window.innerWidth >= 960 || idx < 0 || hoja || e.touches.length !== 1) return
     const t = e.touches[0]
     // No en los bordes (ahí manda el gesto de «atrás» del móvil) ni sobre cosas que ya se mueven de lado
-    if (t.clientX < 20 || t.clientX > window.innerWidth - 20 || (e.target as HTMLElement).closest('.overflow-x-auto, input, textarea, select, [data-tablero-editando]')) return
+    if (t.clientX < 20 || t.clientX > window.innerWidth - 20 || (e.target as HTMLElement).closest('.overflow-x-auto, input, textarea, select, .chart-hit, [data-tablero-editando]')) return
     gesto.current = { x: t.clientX, y: t.clientY, t: Date.now(), modo: null, dx: 0 }
   }
   const alMover = (e: React.TouchEvent) => {
@@ -204,25 +205,22 @@ export default function App() {
     }, 230)
   }
   return (
-    <div className="min-h-dvh bg-fondo">
-      <main className="overflow-x-clip pb-[calc(env(safe-area-inset-bottom)+104px)] pt-[calc(env(safe-area-inset-top)+30px)]">
-        <div className="mx-auto max-w-[560px] px-[18px]">
-          {ES_DEMO && (
-            <p className="mb-3 rounded-2xl bg-amber-100 px-3 py-2 text-center text-[12.5px] font-semibold text-amber-900" data-demo>
-              Ejemplo con datos inventados. Toca lo que quieras: al volver a abrirlo empieza de nuevo.
-            </p>
-          )}
+    <div className="min-h-dvh bg-fondo shell" data-view={vista}>
+      <Lateral d={d} ui={ui} vista={vista}/>
+      <main className="overflow-x-clip pb-[calc(env(safe-area-inset-bottom)+104px)]">
+        <div className="page-wrap">
+          {ES_DEMO && <FranjaDemo ui={ui}/>}
           {GASTOS.includes(vista) && (
-            <div className="mb-3.5 grid grid-cols-3 gap-1 rounded-2xl bg-white p-1" role="tablist" aria-label="Dentro de Gastos" data-subgastos>
+            <nav className="mb-3.5 grid grid-cols-3 gap-1 rounded-2xl bg-white p-1" aria-label="Dentro de Gastos" data-subgastos>
               {BARRA.filter((b) => GASTOS.includes(b.id) && b.id !== 'info').map((b) => (
-                <button key={b.id} role="tab" aria-selected={vista === b.id} className={`rounded-xl py-2 text-[13.5px] font-semibold ${vista === b.id ? 'bg-tinta text-white' : 'text-tinta2'}`} onClick={() => { setMesVista(mesDe(hoy)); ui.ir(b.id) }}>{b.texto}</button>
+                <button key={b.id} aria-current={vista === b.id ? 'page' : undefined} className={`rounded-xl py-2 text-[13.5px] font-semibold ${vista === b.id ? 'bg-tinta text-white' : 'text-tinta2'}`} onClick={() => { setMesVista(mesDe(hoy)); ui.ir(b.id) }}>{b.texto}</button>
               ))}
-              <button role="tab" aria-selected={vista === 'info'} className={`col-span-3 flex items-center justify-center gap-1.5 rounded-xl py-2 text-[13.5px] font-semibold ${vista === 'info' ? 'bg-petroleo text-white' : 'bg-[#e8f1f4] text-petroleo'}`} onClick={() => { setMesVista(mesDe(hoy)); ui.ir('info') }} data-tira-info>
+              <button aria-current={vista === 'info' ? 'page' : undefined} className={`col-span-3 flex items-center justify-center gap-1.5 rounded-xl py-2 text-[13.5px] font-semibold ${vista === 'info' ? 'bg-petroleo text-white' : 'bg-[#e8f1f4] text-petroleo'}`} onClick={() => { setMesVista(mesDe(hoy)); ui.ir('info') }} data-tira-info>
                 <Info size={16} strokeWidth={2.4} /> Info
               </button>
-            </div>
+            </nav>
           )}
-          <div ref={pista} className="relative" style={{ touchAction: 'pan-y' }} onTouchStart={alTocar} onTouchMove={alMover} onTouchEnd={alSoltar} onTouchCancel={alSoltar}>
+          <div ref={pista} className="relative" style={{ touchAction: 'pan-y pinch-zoom' }} onTouchStart={alTocar} onTouchMove={alMover} onTouchEnd={alSoltar} onTouchCancel={alSoltar}>
             {pagina(vista, ui)}
             {vecina && (
               <div className="absolute w-full" style={{ top: vecina.top, left: vecina.lado * window.innerWidth }} inert aria-hidden data-vecina={vecina.v}>
@@ -232,21 +230,22 @@ export default function App() {
           </div>
         </div>
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-linea bg-white/95 px-2.5 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur" aria-label="Secciones">
+      <nav className="bottom-tabs fixed inset-x-0 bottom-0 z-10 border-t border-linea bg-white/95 px-2.5 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur" aria-label="Secciones">
         <div className="mx-auto grid max-w-[560px] grid-cols-5">
           {ABAJO.map((b) => {
             const on = b.de.includes(vista)
             return (
-              <button key={b.id} aria-current={on ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 py-1.5 text-[11px] font-semibold ${on ? (b.id === 'deudas' ? 'text-[#c62828]' : 'text-tinta') : 'text-apagado'}`} onClick={() => { if (b.id !== 'inicio') setMesVista(mesDe(hoy)); ui.ir(b.id === 'movimientos' ? enGastos : b.id) }}>
+              <button key={b.id} aria-current={on ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 py-1.5 text-[11px] font-semibold ${on ? (b.id === 'deudas' ? 'text-[#c62828]' : 'text-tinta') : 'text-apagado'}`} onClick={() => { if (b.id !== 'inicio' && !on) setMesVista(mesDe(hoy)); ui.ir(b.id === 'movimientos' ? enGastos : b.id) }}>
                 <b.icono size={22} />
                 {b.texto}
               </button>
             )
           })}
+          <button className="dock-add" onClick={()=>ui.mov()} aria-label="Añadir gasto o ingreso"><Plus size={25} strokeWidth={2.5}/></button>
         </div>
       </nav>
       {vista !== 'plan' && vista !== 'deudas' && (
-        <button className="fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] right-5 z-20 grid h-16 w-16 place-items-center rounded-full bg-petroleo text-white shadow-[0_8px_20px_#0d2b364d]" onClick={() => ui.mov()} aria-label="Añadir gasto o ingreso">
+        <button className="floating-add fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] right-5 z-20 grid h-16 w-16 place-items-center rounded-full bg-petroleo text-white shadow-[0_8px_20px_#0d2b364d]" onClick={() => ui.mov()} aria-label="Añadir gasto o ingreso">
         <Plus size={28} strokeWidth={2.6} />
       </button>
       )}
@@ -265,6 +264,7 @@ function Bienvenida() {
   const [unir, setUnir] = useState(false)
   const empezar = async () => {
     const personas = [a.trim(), b.trim()].filter(Boolean)
+    if (personas.some(n=>n.length>60)) return setError('Usa nombres de hasta 60 caracteres.')
     if (!personas.length) return setError('Pon al menos tu nombre.')
     const s = parseImporte(saldo)
     if (saldo.trim() && !isFinite(s)) return setError('El saldo tiene que ser una cantidad en euros.')
@@ -282,23 +282,25 @@ function Bienvenida() {
       </div>
     )
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[560px] flex-col gap-4 px-[18px] pb-10 pt-[calc(env(safe-area-inset-top)+28px)]">
-      <div>
-        <h1 className="text-[28px] font-extrabold tracking-tight">Nuestras cuentas</h1>
-        <p className="mt-1.5 text-[15px] leading-snug text-tinta2">Lo que entra, lo que sale, lo que queda para gastar hoy y el camino para quitaros las deudas.</p>
-      </div>
-      <div className="tarjeta flex flex-col gap-3 !bg-white/0 !p-0">
+    <main className="welcome">
+      <div className="welcome-box">
+        <div className="welcome-view"><Marca/><h1>Nuestras cuentas</h1>
+          <p>Organiza los gastos de casa, decide cuánto guardar y sigue vuestras metas mes a mes.</p>
+        </div>
+        <div className="welcome-form">
         <div><label className="etiqueta" htmlFor="ba">Tu nombre</label><input id="ba" className="campo" value={a} onChange={(e) => setA(e.target.value)} /></div>
-        <div><label className="etiqueta" htmlFor="bb">El de tu pareja (opcional)</label><input id="bb" className="campo" value={b} onChange={(e) => setB(e.target.value)} /></div>
+        <div><label className="etiqueta" htmlFor="bb">Nombre de tu pareja (opcional)</label><input id="bb" className="campo" value={b} onChange={(e) => setB(e.target.value)} /></div>
         <div><label className="etiqueta" htmlFor="bs">Saldo de hoy en la cuenta conjunta (€)</label><input id="bs" className="campo num" inputMode="decimal" placeholder="Se puede poner luego" value={saldo} onChange={(e) => setSaldo(e.target.value)} /></div>
-        <div className="min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
+        {error && <div className="text-center text-sm font-medium text-baja" role="alert">{error}</div>}
         <button className="btn-verde" onClick={empezar}>Empezar</button>
-        {hayNube() && <button className="btn-oscuro" onClick={() => setUnir(true)}>Ya la usamos en otro móvil: conectar</button>}
-        <button className="btn-claro" onClick={() => archivo.current?.click()}>Ya tengo una copia: recuperarla</button>
+        {hayNube() && <button className="btn-oscuro" onClick={() => setUnir(true)}>Conectar con el otro móvil</button>}
+        <button className="btn-claro" onClick={() => archivo.current?.click()}>Recuperar una copia</button>
         <input ref={archivo} type="file" accept=".json,application/json" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { await importarArchivo(await f.text()) } catch (x) { setError((x as Error).message) } }} />
+        <p className="nota text-center">Los datos se guardan en este navegador. Guarda una copia desde Ajustes antes de cambiar de dispositivo.</p>
+        <a className="enlace text-center p-1" href="?demo">Probar con datos de ejemplo</a>
+        </div>
       </div>
-      <p className="nota">Los datos se guardan en este móvil. Si conectáis los dos, viajan cifrados y nadie más puede leerlos.</p>
-    </div>
+    </main>
   )
 }
 

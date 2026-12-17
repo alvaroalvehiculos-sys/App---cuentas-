@@ -17,16 +17,16 @@ const aTeclado = (n: number) => {
   return b ? `${a},${b.padEnd(2, '0').slice(0, 2)}` : a
 }
 
-export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | null; previo?: { tipo?: Tipo; cat?: string; pago?: string; quien?: string } }) {
+export default function HojaMov({ d, ui, mov, previo }: Props & { mov?: Mov | null; previo?: { tipo?: Tipo; cat?: string; pago?: string; quien?: string; importe?: number } }) {
   const { cfg } = d
   const hoy = ui.hoy
   const [tipo, setTipo] = useState<Tipo>((mov && mov.tipo !== 'traspaso' ? mov.tipo : null) ?? previo?.tipo ?? 'gasto')
   const [cat, setCat] = useState<string | null>(mov?.categoria ?? previo?.cat ?? null)
   const [paso, setPaso] = useState<1 | 2>(mov || previo?.cat ? 2 : 1)
-  const [imp, setImp] = useState(() => (mov ? aTeclado(mov.importe) : ''))
+  const [imp, setImp] = useState(() => (mov ? aTeclado(mov.importe) : previo?.importe ? aTeclado(previo.importe) : ''))
   const [concepto, setConcepto] = useState(mov?.concepto ?? '')
   const [fecha, setFecha] = useState(mov?.fecha ?? hoy)
-  const [quien, setQuien] = useState(mov?.quien || previo?.quien || localStorage.getItem('quien') || cfg.personas[0] || '')
+  const [quien, setQuien] = useState(mov?.quien || previo?.quien || (!ES_DEMO && localStorage.getItem('quien')) || cfg.personas[0] || '')
   // En un ingreso puede venir de alguien de fuera (una empresa, una devolución…): «Otro» y se escribe quién
   const deFuera = !!mov && mov.tipo === 'ingreso' && !!mov.quien && !cfg.personas.includes(mov.quien)
   const [otro, setOtro] = useState(deFuera)

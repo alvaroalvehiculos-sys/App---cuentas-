@@ -15,6 +15,7 @@ export interface Pieza {
   el: ReactNode | null
   /** Un widget (se añade desde «Widgets» a la página que se quiera) */
   widget?: boolean
+  fija?: boolean
 }
 
 export type PaginaId = 'inicio' | 'ahorro' | 'deudas' | 'presupuesto' | 'resumen' | 'info' | 'plan'
@@ -100,7 +101,7 @@ export function Tablero(props: { pagina: PaginaId; d: Datos; ui: Ui; piezas: Pie
   }, [pagina])
 
   const orden = ordenar(ids, g.orden)
-  const visible = (p: Pieza) => (p.widget ? g.puestos.includes(p.id) : !g.quitados.includes(p.id))
+  const visible = (p: Pieza) => p.fija || (p.widget ? g.puestos.includes(p.id) : !g.quitados.includes(p.id))
   const por = new Map(todas.map((p) => [p.id, p]))
   const enUso = orden.map((id) => por.get(id)!).filter(visible)
   const mostradas = enUso.filter((p) => editando || p.el)
@@ -228,13 +229,23 @@ export function Tablero(props: { pagina: PaginaId; d: Datos; ui: Ui; piezas: Pie
     const p = pulsar.current, t = e.touches[0]
     if (p && Math.hypot(t.clientX - p.x, t.clientY - p.y) > 8) cancelar()
   }
+  const desplazar = (indice:number,paso:number) => {
+    const actual = mostradas[indice], vecina = mostradas[indice+paso]
+    if (!actual || !vecina) return
+    const nuevo = [...orden]
+    const origen = nuevo.indexOf(actual.id), destino = nuevo.indexOf(vecina.id)
+    nuevo[origen]=vecina.id
+    nuevo[destino]=actual.id
+    guardar({...g,orden:nuevo})
+    requestAnimationFrame(()=>nodos.current.get(actual.id)?.scrollIntoView({block:'nearest'}))
+  }
   const terminar = () => { setEditando(false); setArrastra(null) }
 
   return (
     <>
-      {editando && <p className="nota -mb-1 px-1" data-aviso-ordenar>Mantén pulsada una tarjeta y muévela a donde quieras. Con el botón rojo la quitas.</p>}
-      <div ref={lista} className="relative flex select-none flex-col gap-3.5" style={{ WebkitTouchCallout: 'none' }} data-tablero-editando={editando ? '' : undefined}>
-        {mostradas.map((p) => {
+      {editando && <p className="nota -mb-1 px-1" data-aviso-ordenar>Usa Subir y Bajar o mantén pulsada una tarjeta para moverla. El botón rojo la oculta.</p>}
+      <div ref={lista} data-tablero={pagina} className="relative flex select-none flex-col gap-3.5" style={{ WebkitTouchCallout: 'none' }} data-tablero-editando={editando ? '' : undefined}>
+        {mostradas.map((p,indice) => {
           const cogida = arrastra === p.id
           return (
             <div
@@ -248,13 +259,18 @@ export function Tablero(props: { pagina: PaginaId; d: Datos; ui: Ui; piezas: Pie
               onTouchCancel={cancelar}
               onContextMenu={editando ? (e) => e.preventDefault() : undefined}
             >
+              {editando && <div className="order-tools" data-quitar-pieza="">
+                <b>{p.titulo}</b>
+                <button disabled={!indice} aria-label={'Subir '+p.titulo} onClick={()=>desplazar(indice,-1)}>Subir</button>
+                <button disabled={indice===mostradas.length-1} aria-label={'Bajar '+p.titulo} onClick={()=>desplazar(indice,1)}>Bajar</button>
+              </div>}
               {/* La misma estructura con y sin ordenar: si cambiara, el dedo perdería la tarjeta al cogerla */}
               <div className={`relative ${editando ? (cogida ? 'rounded-[22px] shadow-[0_18px_40px_#0d2b3659]' : 'animar-temblar') : ''}`}>
-                <div className={editando ? 'pointer-events-none relative max-h-[230px] overflow-hidden rounded-[22px]' : 'relative'}>
+                <div inert={editando} className={editando ? 'pointer-events-none relative max-h-[230px] overflow-hidden rounded-[22px]' : 'relative'}>
                   <div className="flex flex-col gap-3.5">{p.el ?? <div className="tarjeta text-[14px] text-apagado"><b className="text-tinta">{p.titulo}</b> · ahora no tiene nada que enseñar</div>}</div>
                   {editando && <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-fondo to-transparent" />}
                 </div>
-                {editando && <button className="absolute -left-1.5 -top-1.5 z-10 grid h-8 w-8 place-items-center rounded-full bg-baja text-white shadow-md" aria-label={`Quitar ${p.titulo}`} onClick={() => quitar(p)} data-quitar-pieza={p.id}><Minus size={18} strokeWidth={3} /></button>}
+                {editando && !p.fija && <button className="absolute -left-1.5 -top-1.5 z-10 grid h-8 w-8 place-items-center rounded-full bg-baja text-white shadow-md" aria-label={`Quitar ${p.titulo}`} onClick={() => quitar(p)} data-quitar-pieza={p.id}><Minus size={18} strokeWidth={3} /></button>}
               </div>
             </div>
           )

@@ -1,7 +1,7 @@
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, ChevronRight, Info as InfoIcono } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { avisoOculto, HojaOjo } from '../components/HojaOjo'
-import { TituloTarjeta } from '../components/filas'
+import { Cabecera, TituloTarjeta } from '../components/filas'
 import { Barra } from '../components/ui'
 import type { Props } from '../ctx'
 import { eurR, mesCorto, mesLargo } from '../lib/fmt'
@@ -26,6 +26,7 @@ export default function Info({ d, ui }: Props) {
   ]
   return (
     <div className="flex flex-col gap-3.5" data-info>
+      <Cabecera titulo="Info" sobre="Previsión y evolución de las cuentas" />
       <Tablero pagina="info" d={d} ui={ui} piezas={piezas} />
       <p className="nota flex items-start gap-1.5 px-1"><InfoIcono size={15} className="mt-0.5 flex-none" /> Todo sale de lo que tenéis puesto en la app (ingresos, gastos fijos, presupuestos y plan) y de lo apuntado. Cada gasto que apuntéis cambia estos números al momento.</p>
     </div>

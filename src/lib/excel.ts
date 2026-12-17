@@ -3,9 +3,9 @@ import { strToU8, zipSync } from 'fflate'
 import type { Mov } from '../types'
 
 const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
-const COL = 'ABCDEFGHI'
-const TITULOS = ['Fecha', 'Tipo', 'Importe (€)', 'Con signo (€)', 'Categoría', 'Concepto', 'Quién', 'Cuenta', 'Nota']
-const ANCHOS = [12, 10, 13, 14, 20, 30, 12, 18, 30]
+const COL = 'ABCDEFGHIJ'
+const TITULOS = ['Fecha', 'Tipo', 'Importe (€)', 'Con signo (€)', 'Categoría', 'Concepto', 'Quién', 'Cuenta', 'Nota', 'Destino']
+const ANCHOS = [12, 10, 13, 14, 20, 30, 12, 18, 30, 20]
 
 // Estilos: 0 normal · 1 títulos · 2 ingreso (texto) · 3 ingreso (euros) · 4 gasto (texto) · 5 gasto (euros)
 const ESTILOS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -41,10 +41,10 @@ export function aExcel(movs: Mov[], pago: (p: string) => string): Uint8Array {
   const filas = [`<row r="1">${TITULOS.map((t, c) => celda(c, 1, t, 1)).join('')}</row>`]
   const orden = [...movs].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.creado.localeCompare(b.creado))
   orden.forEach((m, i) => {
-    const f = i + 2, ing = m.tipo === 'ingreso', t = ing ? 2 : 4, n = ing ? 3 : 5
+    const f = i + 2, ing = m.tipo === 'ingreso', tr = m.tipo === 'traspaso', t = tr ? 0 : ing ? 2 : 4, n = tr ? 0 : ing ? 3 : 5
     const v: [string | number, number][] = [
-      [m.fecha.split('-').reverse().join('/'), t], [ing ? 'Ingreso' : 'Gasto', t], [m.importe, n], [ing ? m.importe : -m.importe, n],
-      [m.categoria, t], [m.concepto, t], [m.quien, t], [pago(m.pago), t], [m.noSaldo ? 'Ya estaba pagado/cobrado al empezar' : '', t],
+      [m.fecha.split('-').reverse().join('/'), t], [tr ? 'Traspaso' : ing ? 'Ingreso' : 'Gasto', t], [m.importe, n], [tr ? 0 : ing ? m.importe : -m.importe, n],
+      [m.categoria, t], [m.concepto, t], [m.quien, t], [pago(m.pago), t], [m.noSaldo ? 'Ya estaba pagado/cobrado al empezar' : '', t], [tr && m.a ? pago(m.a) : '', t],
     ]
     filas.push(`<row r="${f}">${v.map(([x, s], c) => celda(c, f, x, s)).join('')}</row>`)
   })

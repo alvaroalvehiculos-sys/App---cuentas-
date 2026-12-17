@@ -3,18 +3,42 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0d2b36" />
+    <meta name="theme-color" content="#f4f7f8" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Cuentas" />
     <link rel="icon" href="./icono.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icono-180.png" />
-    <title>Cuentas</title>
+    <title>Nuestras cuentas</title>
     <!-- El color de arranque es el de la portada, para que no parpadee al abrir -->
-    <style>html, body { background-color: #0d2b36; }</style>
+    <style>
+      html, body { background-color:#f4f7f8; margin:0 }
+      #root:not(:empty)+#espera { display:none }
+      #espera { min-height:100vh; min-height:100dvh; display:grid; place-items:center; font:16px/1.5 system-ui,sans-serif; color:#152e32; padding:24px; box-sizing:border-box }
+      #espera section { max-width:350px; text-align:center }
+      #espera strong { display:block; font-size:24px; letter-spacing:-.7px }
+      #espera p { margin:12px 0; color:#47626b }
+      #espera a { display:block; color:#00634e; font-weight:650; text-decoration:none; padding:12px; border-radius:14px }
+      #espera a:first-of-type { background:#007c60; color:white; margin-top:20px }
+      #espera .ayuda { animation:ayuda 0s 4s both }
+      #espera.fallo .ayuda { animation:none }
+      #espera.fallo .cargando { display:none }
+      @keyframes ayuda { from {visibility:hidden} to {visibility:visible} }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <main id="espera" role="status">
+      <section>
+        <strong>Nuestras cuentas</strong>
+        <p class="cargando">Abriendo la aplicación…</p>
+        <div class="ayuda">
+          <p>Si la carga se detiene, abre el enlace en Safari o en tu navegador habitual. Usa la demo para probar la app sin guardar datos.</p>
+          <a href="?demo">Abrir demo temporal</a>
+          <a href="?cuentas">Abrir mis cuentas</a>
+        </div>
+      </section>
+    </main>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

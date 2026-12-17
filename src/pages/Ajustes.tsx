@@ -10,6 +10,7 @@ import { cambiarConfig, db, exportar, importarArchivo, nuevoId, traerMovs } from
 import { hayPin, pinCorrecto, ponerPin, quitarPin } from '../lib/seguro'
 import { COLORES, COLORES_CUENTA } from '../lib/config'
 import { aTexto, eur, fechaCorta, mesDe, mesNombre, parseImporte } from '../lib/fmt'
+import { ES_DEMO } from '../lib/demo'
 import { hayNube } from '../lib/nube-config'
 import { movimientosPegados } from '../lib/pegar'
 import { instruccionesPlan, planPegado, textoDePlan } from '../lib/planArchivo'
@@ -112,26 +113,26 @@ export default function Ajustes({ d, ui }: Props) {
       <HojaForm
         titulo="Guardar copia"
         intro="Ponle una contraseña y el archivo no se podrá leer sin ella, aunque acabe en otras manos. Apuntadla: si se olvida, esa copia no se puede abrir."
-        campos={[{ k: 'c', etiqueta: 'Contraseña de la copia', tipo: 'texto' }, { k: 'sin', etiqueta: 'Guardarla sin contraseña (cualquiera que tenga el archivo podrá leerlo)', tipo: 'check' }]}
+        campos={[{ k: 'c', etiqueta: 'Contraseña de la copia', tipo: 'clave' }, { k: 'sin', etiqueta: 'Guardarla sin contraseña (cualquiera que tenga el archivo podrá leerlo)', tipo: 'check' }]}
         inicial={{ c: '', sin: false }}
         textoGuardar="Guardar copia"
         onGuardar={async (v) => {
           const c = String(v.c)
           if (!v.sin && c.length < 6) return 'Pon una contraseña de al menos 6 letras o números.'
           descargar(`Cuentas copia ${ui.hoy}.json`, await exportar(v.sin ? undefined : c), 'application/json')
-          localStorage.setItem('copia', ui.hoy)
+          if (!ES_DEMO) localStorage.setItem('copia', ui.hoy)
           avisar('Copia guardada')
         }}
         onCerrar={ui.cerrar}
       />,
     )
   const [conPin, setConPin] = useState(hayPin)
-  const hojaPin = () =>
+  const hojaPin = () => ES_DEMO ? avisar('El PIN se configura fuera de la demo') :
     ui.hoja(
       <HojaForm
         titulo="Bloqueo con PIN"
         intro={conPin ? 'Escribe el PIN actual. Deja el nuevo vacío para quitar el bloqueo.' : 'La app pedirá este PIN al abrirla en este móvil. Cada móvil tiene el suyo. Si se olvida, hay que borrar la app y recuperar una copia.'}
-        campos={[...(conPin ? [{ k: 'a', etiqueta: 'PIN actual', tipo: 'importe' as const }] : []), { k: 'n', etiqueta: conPin ? 'PIN nuevo (vacío = quitar)' : 'PIN (4 a 8 números)', tipo: 'importe' }]}
+        campos={[...(conPin ? [{ k: 'a', etiqueta: 'PIN actual', tipo: 'pin' as const }] : []), { k: 'n', etiqueta: conPin ? 'PIN nuevo (vacío = quitar)' : 'PIN (4 a 8 números)', tipo: 'pin' }]}
         inicial={{ a: '', n: '' }}
         onGuardar={async (v) => {
           if (conPin && !(await pinCorrecto(String(v.a)))) return 'El PIN actual no es ese.'
@@ -146,7 +147,10 @@ export default function Ajustes({ d, ui }: Props) {
   const cargarCopia = async (f: File | undefined) => {
     if (!f) return
     try {
-      const tipo = await importarArchivo(await f.text())
+      const texto = await f.text()
+      const esPlan = (() => { try { return JSON.parse(texto)?.tipo === 'plan' } catch { return false } })()
+      if (!esPlan && !window.confirm('Recuperar la copia reemplazará las cuentas actuales' + (!ES_DEMO && localStorage.getItem('nube') ? ' y los datos compartidos' : '') + '. ¿Continuar?')) return
+      const tipo = await importarArchivo(texto)
       avisar(tipo === 'plan' ? 'Plan actualizado. Lo demás no se ha tocado' : 'Copia recuperada')
       ui.ir(tipo === 'plan' ? 'plan' : 'inicio')
     } catch (e) {
@@ -180,7 +184,7 @@ export default function Ajustes({ d, ui }: Props) {
         <TituloTarjeta derecha={<button className="enlace flex items-center gap-1" onClick={() => hojaCuenta()}><Plus size={16} />Añadir</button>}>Cuentas y tarjetas</TituloTarjeta>
         <Fila a="Conjunta" b="La principal: su saldo es el de la portada" />
         {cfg.cuentas.map((c) => <Fila key={c.id} a={c.nombre} b={TIPOS_CUENTA.find((t) => t.v === c.tipo)!.t} onClick={() => hojaCuenta(c)} />)}
-        <p className="nota mt-2">El saldo de cada cuenta se pone tocándola en la portada.</p>
+        <p className="nota mt-2">En Inicio, toca «Cuenta conjunta» para ver y editar los saldos.</p>
       </div>
 
       <div className="tarjeta">

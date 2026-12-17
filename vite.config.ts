@@ -5,6 +5,18 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   base: './',
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules\/(react(-dom)?|scheduler)\// },
+            { name: 'datos', test: /node_modules\/(dexie|dexie-react-hooks|fake-indexeddb)\// },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -20,8 +32,8 @@ export default defineConfig({
         scope: '.',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#0d2b36',
-        theme_color: '#0d2b36',
+        background_color: '#f4f7f8',
+        theme_color: '#f4f7f8',
         icons: [
           { src: 'icono-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icono-512.png', sizes: '512x512', type: 'image/png' },

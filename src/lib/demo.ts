@@ -6,7 +6,9 @@ import type { Config, Deuda, MesPlan, Mov } from '../types'
  * (no toca los datos de verdad de ese móvil), con una pareja y unas cifras inventadas, y se
  * vuelve a rellenar cada vez que se abre. En el ejemplo no hay ni compartir ni PIN.
  */
-export const ES_DEMO = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo')
+export let ES_DEMO = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo')
+
+export function marcarDemo() { ES_DEMO = true }
 
 const p2 = (n: number) => String(n).padStart(2, '0')
 const mes = (base: Date, mas: number) => {
@@ -137,5 +139,8 @@ export function datosDemo(ahora = new Date()): { config: Config; movs: Mov[]; de
   ]
   for (const [d, importe, categoria, concepto] of gastos) if (d <= hoyDia) mov(k, hasta(d), { importe, categoria, concepto })
   if (hoyDia >= 9) mov(k, 9, { importe: 36.5, categoria: 'Ocio y cenas', concepto: 'Cena (con la Visa)', pago: 'visa' })
+  mov(k, hasta(11), { tipo: 'ingreso', importe: 250, categoria: 'Variable', concepto: 'Comisiones', quien: 'Luis', prev: 'var' })
+  mov(k, hoyDia, { importe: 38.6, categoria: 'Compra', concepto: 'Supermercado', quien: 'Marta', creado: ahora.toISOString() })
+  if (hoyDia >= 12) fijo(k, 12, 'sus')
   return { config, movs, deudas }
 }

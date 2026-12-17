@@ -1,3 +1,4 @@
+import { leerHoja } from '../lib/hojaBanco'
 import { useMemo, useRef, useState } from 'react'
 import type { Props } from '../ctx'
 import { cambiarConfig, traerMovs } from '../db'
@@ -21,6 +22,26 @@ export default function HojaExtracto({ d, ui }: Props) {
   const [verTodo, setVerTodo] = useState(false)
   const [abierto, setAbierto] = useState<string | null>(null)
   const archivo = useRef<HTMLInputElement>(null)
+
+  const [libro, guardarLibro] = useState<{f:File; nombres:string[]; hoja:number}|null>(null)
+  const [leyendo, ocupar] = useState(false)
+  const abrirArchivo = async (f:File, hoja=1) => {
+    ocupar(true)
+    setLineas(null)
+    setPreparado(null)
+    setAbierto(null)
+    setError('')
+    try {
+      const {texto:t, nombres} = await leerHoja(f,hoja)
+      guardarLibro(nombres.length>1 ? {f,nombres,hoja} : null)
+      const cab = (t.replace(/^\uFEFF/, '').split(/\r?\n/)[0] ?? '').toLowerCase()
+      if (/(^|[;,\t])"?tipo/.test(cab) && /categor/.test(cab)) {
+        movimientosPegados(t,cfg,d.deudas,[],true)
+        setPreparado(t)
+      } else setLineas(leerExtracto(t,cfg,d.movs))
+    } catch (x) { setError((x as Error).message) }
+    finally { ocupar(false) }
+  }
 
   // Las líneas del mismo comercio se deciden de una vez
   const grupos = useMemo(() => {
@@ -111,6 +132,8 @@ export default function HojaExtracto({ d, ui }: Props) {
   return (
     <Hoja titulo="Leer extracto del banco" onCerrar={ui.cerrar} alta>
       <div className="flex flex-col gap-3">
+        {leyendo && <p role="status">Leyendo el archivo…</p>}
+        {libro && <label className="text-sm font-bold">Hoja del Excel<select className="campo mt-1" disabled={leyendo} value={libro.hoja} onChange={e=>void abrirArchivo(libro.f,Number(e.target.value))}>{libro.nombres.map((x,i)=><option key={i} value={i+1}>{x}</option>)}</select></label>}
         {preparado && previa ? (
           <>
             <div className="rounded-[14px] bg-[#f2f5f6] px-3 py-2.5 text-[13.5px] leading-snug text-tinta2" data-resumen-extracto>
@@ -120,14 +143,14 @@ export default function HojaExtracto({ d, ui }: Props) {
               {previa.nuevos.length > 0 && (previa.nuevos.some((m) => !m.noSaldo) ? ' Algunos cambiarán el saldo.' : ' No cambian ningún saldo.')}
             </div>
             <button className="btn-verde" disabled={!previa.nuevos.length} onClick={traer}>{previa.nuevos.length ? `Traer ${previa.nuevos.length} movimientos` : 'No hay nada nuevo que traer'}</button>
-            <button className="btn-claro" onClick={() => { setPreparado(null); setError('') }}>Elegir otro archivo</button>
+            <button className="btn-claro" onClick={() => { guardarLibro(null); setPreparado(null); setError('') }}>Elegir otro archivo</button>
           </>
         ) : !lineas ? (
           <>
-            <p className="nota">En la app de vuestro banco, descargad los movimientos en formato <b>Excel o CSV</b> (no PDF) y adjuntad aquí el archivo. La app lo lee dentro del móvil: no sale a ningún sitio.</p>
+            <p className="nota">En la app de vuestro banco, descargad los movimientos en formato <b>Excel (.xlsx) o CSV</b> (no PDF) y adjuntad aquí el archivo. La app lo procesa en este dispositivo.</p>
             <p className="nota">Pone cada gasto en su categoría, os pregunta solo los que no conoce y se acuerda para la próxima vez. Lo que ya esté apuntado no se repite.</p>
             {tipicas}
-            <button className="btn-verde" onClick={() => archivo.current?.click()}>Adjuntar el archivo del banco</button>
+            <button className="btn-verde" disabled={leyendo} onClick={() => archivo.current?.click()}>Adjuntar el archivo del banco</button>
           </>
         ) : (
           <>
@@ -169,23 +192,14 @@ export default function HojaExtracto({ d, ui }: Props) {
               <span>Ya están dentro del saldo que tengo puesto en la app (no lo mueven). Quítalo solo si el saldo de la app es de antes de estos movimientos.</span>
             </label>
             <button className="btn-verde" disabled={!previa || (!previa.nuevos.length && !dudas.length)} onClick={traer}>{previa?.nuevos.length ? `Traer ${previa.nuevos.length} movimientos` : 'Guardar lo aprendido'}</button>
-            <button className="btn-claro" onClick={() => { setLineas(null); setError('') }}>Elegir otro archivo</button>
+            <button className="btn-claro" onClick={() => { guardarLibro(null); setLineas(null); setError('') }}>Elegir otro archivo</button>
           </>
         )}
-        <input ref={archivo} type="file" accept=".csv,.txt,text/csv,text/plain,application/vnd.ms-excel" className="hidden" data-archivo-banco onChange={async (e) => {
-          const f = e.target.files?.[0]; e.target.value = ''
-          if (!f) return
-          try {
-            // Algunos bancos guardan el archivo con las tildes «a la antigua»: si salen rotas, se lee de la otra manera
-            const bytes = await f.arrayBuffer()
-            let t = new TextDecoder('utf-8').decode(bytes)
-            if (t.includes('\uFFFD')) t = new TextDecoder('windows-1252').decode(bytes)
-            const cab = (t.replace(/^\uFEFF/, '').split(/\r?\n/)[0] ?? '').toLowerCase()
-            if (/(^|[;,\t])"?tipo/.test(cab) && /categor/.test(cab)) { movimientosPegados(t, cfg, d.deudas, [], true); setPreparado(t); setLineas(null) }
-            else { setLineas(leerExtracto(t, cfg, d.movs)); setPreparado(null) }
-            setError('')
-          } catch (x) { setError((x as Error).message) }
-        }} />
+        <input ref={archivo} type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" data-archivo-banco onChange={e=>{
+          const f=e.target.files?.[0]
+          e.target.value=''
+          if (f) { guardarLibro(null); void abrirArchivo(f) }
+        }}/>
         <div className="min-h-[18px] text-center text-[13px] font-medium text-baja" role="alert">{error}</div>
       </div>
     </Hoja>
