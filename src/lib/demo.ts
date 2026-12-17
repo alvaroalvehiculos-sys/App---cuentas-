@@ -86,6 +86,9 @@ export function datosDemo(ahora = new Date()): { config: Config; movs: Mov[]; de
     metas: {},
     objetivosAhorro: [5000, 15000, 30000],
     saldos: { cah: { saldo: 3800, fecha: `${k}-01` }, cm: { saldo: 640, fecha: `${k}-01` } },
+    // Lo que había en el ahorro otras veces que lo pusieron a mano: se ve en «Cómo ha crecido»
+    historialAhorro: ([[-16, 150], [-14, 420], [-12, 780], [-10, 1250], [-8, 1900], [-6, 2350], [-4, 2900], [-2, 3350]] as const)
+      .map(([i, v]) => ({ c: 'cah', saldo: v, fecha: `${mes(ahora, i)}-0${(i % 3) + 4}` })),
     mod: 1,
   }
 

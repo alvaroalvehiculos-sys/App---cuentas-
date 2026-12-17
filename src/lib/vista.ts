@@ -1,6 +1,6 @@
 import type { Config, Deuda, Mov } from '../types'
 import { catDe } from './config'
-import { ahorro, delMes, enSaldo, esConj, estadoDeudas, estadoFijos, estadoIngresos, haySaldo, planDeudas, planMes, presupuestos, saldoConjunta, signo, traspasosConjunta } from './calc'
+import { ahorro, cuentaDesde, delMes, enSaldo, esConj, estadoDeudas, estadoFijos, estadoIngresos, haySaldo, planDeudas, planMes, presupuestos, saldoConjunta, signo, traspasosConjunta } from './calc'
 import { diasDelMes, mesDe, moverMes, pad, r2 } from './fmt'
 
 // ---------- Lo que viene: lo que falta por pasar este mes y cómo quedará la cuenta ----------
@@ -301,4 +301,68 @@ export function medias(movs: Mov[], hoy: string, n: number) {
       return { cat, total: r2(c.total), media: r2(c.total / nm), p: g ? c.total / g : 0, peor: { k: peor[0], v: r2(peor[1]) } }
     }),
   }
+}
+
+const HITOS = [100, 250, 500, 750, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 7500, 10000, 12500, 15000, 20000, 25000, 30000, 40000, 50000, 60000, 75000, 100000, 150000, 200000]
+
+/**
+ * Cómo ha ido creciendo el ahorro: lo que había al final de cada día en que cambió algo, desde lo primero
+ * apuntado hasta hoy. Parte de las cifras puestas a mano (el historial y la de ahora) y suma o resta lo
+ * apartado y lo movido entre cuentas. Antes de la primera cifra puesta a mano se calcula hacia atrás.
+ */
+export function historiaAhorro(cfg: Config, movs: Mov[], hoy: string) {
+  const cuentas = cfg.cuentas.filter((c) => c.tipo === 'ahorro')
+  const cat = new Set(cfg.categorias.filter((c) => c.rol === 'ahorro').map((c) => c.n))
+  type Paso = { fecha: string; creado: string; noSaldo?: boolean; v: number }
+  const apartados: Paso[] = movs.filter((m) => m.tipo === 'gasto' && cat.has(m.categoria)).map((m) => ({ fecha: m.fecha, creado: m.creado, noSaldo: m.noSaldo, v: m.importe }))
+  const fechas = new Set<string>(apartados.filter((m) => m.fecha <= hoy).map((m) => m.fecha))
+  const curvas: ((d: string) => number)[] = []
+  if (!cuentas.length) {
+    curvas.push((d) => apartados.reduce((a, m) => a + (!m.noSaldo && m.fecha <= d ? m.v : 0), 0))
+  } else for (const c of cuentas) {
+    const pasos: Paso[] = [...apartados]
+    for (const t of cfg.traspasos ?? []) {
+      if (t.pago === t.a) continue
+      if (t.pago === c.id) pasos.push({ fecha: t.fecha, creado: t.creado, noSaldo: t.noSaldo, v: -t.importe })
+      else if (t.a === c.id) pasos.push({ fecha: t.fecha, creado: t.creado, noSaldo: t.noSaldo, v: t.importe })
+    }
+    for (const p of pasos) if (p.fecha <= hoy) fechas.add(p.fecha)
+    const fotos = [...(cfg.historialAhorro ?? []).filter((x) => x.c === c.id), ...(cfg.saldos[c.id] ? [cfg.saldos[c.id]] : [])]
+      .sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.momento ?? '').localeCompare(b.momento ?? ''))
+    // Una por día: la última que se puso
+    const unicas = fotos.filter((x, i) => fotos[i + 1]?.fecha !== x.fecha)
+    for (const f of unicas) if (f.fecha <= hoy) fechas.add(f.fecha)
+    const como = (m: Paso) => ({ fecha: m.fecha, creado: m.creado, noSaldo: m.noSaldo }) as Mov
+    curvas.push((d) => {
+      let foto: (typeof unicas)[number] | undefined
+      for (const f of unicas) if (f.fecha <= d) foto = f
+      if (foto) { const f = foto; return f.saldo + pasos.reduce((a, m) => a + (m.fecha <= d && cuentaDesde(como(m), f.fecha, f.momento) ? m.v : 0), 0) }
+      const prim = unicas[0]
+      if (prim) return Math.max(0, prim.saldo - pasos.reduce((a, m) => a + (m.fecha > d && !cuentaDesde(como(m), prim.fecha, prim.momento) ? m.v : 0), 0))
+      return pasos.reduce((a, m) => a + (!m.noSaldo && m.fecha <= d ? m.v : 0), 0)
+    })
+  }
+  fechas.add(hoy)
+  const puntos = [...fechas].sort().map((f) => ({ f, v: r2(curvas.reduce((a, c) => a + c(f), 0)) }))
+  // Quita los días en que no cambió nada (salvo el primero y hoy)
+  const limpios = puntos.filter((p, i) => i === 0 || i === puntos.length - 1 || p.v !== puntos[i - 1].v)
+  const valorEn = (d: string) => { let v = 0; for (const p of limpios) if (p.f <= d) v = p.v; return v }
+  const primero = limpios[0]
+  // Al final de cada mes (el mes en curso, hoy)
+  const meses: { m: string; v: number; cambio: number }[] = []
+  if (primero) {
+    for (let k = mesDe(primero.f); k <= mesDe(hoy); k = moverMes(k, 1)) {
+      const v = k === mesDe(hoy) ? valorEn(hoy) : valorEn(`${k}-31`)
+      meses.push({ m: k, v, cambio: r2(v - (meses.length ? meses[meses.length - 1].v : primero.v)) })
+    }
+  }
+  // Cuándo se pasó por primera vez cada cifra redonda (solo las que se cruzaron después de empezar)
+  const marcas = [...new Set([...HITOS, ...(cfg.objetivosAhorro ?? [])])].sort((a, b) => a - b)
+  const hitos: { o: number; f: string }[] = []
+  if (primero) for (const o of marcas) {
+    if (primero.v >= o) continue
+    const p = limpios.find((x) => x.v >= o)
+    if (p) hitos.push({ o, f: p.f })
+  }
+  return { puntos: limpios, meses, hitos, primero: primero ?? null, hoy: valorEn(hoy), valorEn }
 }

@@ -6,7 +6,7 @@ import HojaTraspaso from '../components/HojaTraspaso'
 import type { Props } from '../ctx'
 import { cambiarConfig } from '../db'
 import { useNube } from '../lib/nube'
-import { haySaldo, planDeudas, delMes, estadoDeudas, estadoFijos, estadoIngresos, debeCredito, gastoDeHoy, esConj, gastoCredito, ordenDesc, planMes, presupuestos, saldoConjunta, saldoCuenta, tono } from '../lib/calc'
+import { haySaldo, ponerSaldo, planDeudas, delMes, estadoDeudas, estadoFijos, estadoIngresos, debeCredito, gastoDeHoy, esConj, gastoCredito, ordenDesc, planMes, presupuestos, saldoConjunta, saldoCuenta, tono } from '../lib/calc'
 import { aTexto, cap, eur, eurR, eurS, fechaCorta, fechaLarga, mesCorto, mesNombre, moverMes, num2, parseImporte } from '../lib/fmt'
 import { cierreMes, cuandoToca, loQueViene } from '../lib/vista'
 import { ES_DEMO } from '../lib/demo'
@@ -79,7 +79,7 @@ export default function Inicio({ d, ui }: Props) {
           const s = parseImporte(v.saldo)
           if (!isFinite(s)) return 'Escribe el saldo en euros.'
           // Lo apuntado hoy hasta este momento ya está dentro de la cifra que pones
-          await cambiarConfig((k) => ({ saldos: { ...k.saldos, [c.id]: { saldo: s, fecha: hoy, momento: new Date().toISOString() } } }))
+          await cambiarConfig((k) => ponerSaldo(k, c.id, s, hoy))
           avisar('Saldo guardado')
         }}
         secundario={{ texto: 'Mover dinero de aquí a otra cuenta', accion: () => ui.hoja(<HojaTraspaso d={d} ui={ui} previo={{ de: c.id }} />) }}

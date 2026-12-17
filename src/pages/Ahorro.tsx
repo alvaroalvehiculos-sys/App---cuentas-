@@ -1,12 +1,13 @@
 import { Check, PiggyBank, Plus } from 'lucide-react'
+import { useState } from 'react'
 import { Cabecera, FilaMov, Plegable, TituloTarjeta } from '../components/filas'
 import { avisar, Barra, HojaForm, Vacio } from '../components/ui'
 import type { Props } from '../ctx'
 import type { Mov } from '../types'
 import { cambiarConfig } from '../db'
-import { ordenDesc, pasoBonito, saldoCuenta } from '../lib/calc'
-import { aTexto, eur, eurR, mesCorto, mesDe, mesNombre, parseImporte } from '../lib/fmt'
-import { mesesEntre, ritmoAhorro } from '../lib/vista'
+import { ordenDesc, pasoBonito, ponerSaldo, saldoCuenta } from '../lib/calc'
+import { aTexto, eur, eurR, fechaCorta, mesCorto, mesDe, mesNombre, moverMes, parseImporte } from '../lib/fmt'
+import { historiaAhorro, mesesEntre, ritmoAhorro } from '../lib/vista'
 
 export default function Ahorro({ d, ui }: Props) {
   const { cfg, movs } = d
@@ -57,7 +58,7 @@ export default function Ahorro({ d, ui }: Props) {
         onGuardar={async (v) => {
           const s = parseImporte(v.s)
           if (!isFinite(s)) return 'Escribe la cantidad en euros.'
-          await cambiarConfig((k) => ({ saldos: { ...k.saldos, [cuenta.id]: { saldo: s, fecha: ui.hoy, momento: new Date().toISOString() } } }))
+          await cambiarConfig((k) => ponerSaldo(k, cuenta.id, s, ui.hoy))
           avisar('Ahorro actualizado')
         }}
         onCerrar={ui.cerrar}
@@ -124,6 +125,8 @@ export default function Ahorro({ d, ui }: Props) {
         {a.previsto != null && <p className="mt-1.5 text-[14px] leading-snug text-tinta2">Según el plan, a final de {mesNombre(mes)} deberíais tener <b className="num text-tinta">{eurR(a.previsto)}</b>: {a.total >= a.previsto - 0.005 ? <b className="text-sube">ya estáis ahí ✓</b> : <b className="text-aviso">faltan {eurR(a.previsto - a.total)}</b>}.</p>}
       </div>
 
+      <Crecido d={d} ui={ui} />
+
       <div className="tarjeta" data-ahorro-datos>
         <TituloTarjeta>En números</TituloTarjeta>
         <div className="grid grid-cols-2 gap-2">
@@ -146,4 +149,103 @@ export default function Ahorro({ d, ui }: Props) {
 
 function Dato({ k, v, n }: { k: string; v: string; n: string }) {
   return <div className="rounded-[14px] bg-[#e6f5ef] px-3 py-2.5"><div className="text-xs font-semibold text-tinta2">{k}</div><b className="num mt-0.5 block text-[20px] font-extrabold tracking-tight text-sube">{v}</b><div className="text-[11.5px] leading-snug text-tinta2">{n}</div></div>
+}
+
+let rangoGuardado: 6 | 12 | 0 = 12
+const fechaBonita = (f: string) => `${fechaCorta(f)} ${f.slice(0, 4)}`
+
+/** Cómo ha crecido el ahorro desde el principio: la línea, cuándo pasasteis cada cifra y lo que había al final de cada mes */
+function Crecido({ d, ui }: Props) {
+  const h = historiaAhorro(d.cfg, d.movs, ui.hoy)
+  const [rango, setRango] = useState<6 | 12 | 0>(rangoGuardado)
+  const [toque, setToque] = useState<{ f: string; v: number } | null>(null)
+  const [todosHitos, setTodosHitos] = useState(false)
+  if (!h.primero) return null
+  const desde = rango ? `${moverMes(mesDe(ui.hoy), -rango)}-${ui.hoy.slice(8)}` : h.primero.f
+  const ini = desde > h.primero.f ? desde : h.primero.f
+  const enRango = [{ f: ini, v: h.valorEn(ini) }, ...h.puntos.filter((p) => p.f > ini)]
+  const t0 = Date.parse(ini), t1 = Math.max(Date.parse(ui.hoy), t0 + 86400000)
+  const max = Math.max(...enRango.map((p) => p.v), 1)
+  const paso = pasoBonito(max / 3), tope = paso * 3 || 1
+  const W = 320, H = 160, L = 40, R = 8, B = 24, T = 10
+  const x = (f: string) => L + ((Date.parse(f) - t0) / (t1 - t0)) * (W - L - R)
+  const y = (v: number) => T + (H - T - B) * (1 - Math.max(0, v) / tope)
+  // Escalones: el dinero se queda igual hasta el día en que cambia
+  let linea = `M${x(enRango[0].f)},${y(enRango[0].v)}`
+  for (let i = 1; i < enRango.length; i++) linea += ` H${x(enRango[i].f)} V${y(enRango[i].v)}`
+  linea += ` H${x(ui.hoy)}`
+  const area = `${linea} V${H - B} H${x(enRango[0].f)} Z`
+  // Etiquetas de meses: como mucho 6
+  const mesesEje: string[] = []
+  for (let k = mesDe(ini); k <= mesDe(ui.hoy); k = moverMes(k, 1)) if (`${k}-01` >= ini) mesesEje.push(k)
+  const cada = Math.max(1, Math.ceil(mesesEje.length / 6))
+  const tocar = (e: React.PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const px = ((e.clientX - r.left) / r.width) * W
+    const t = t0 + ((Math.min(W - R, Math.max(L, px)) - L) / (W - L - R)) * (t1 - t0)
+    const f = new Date(t).toISOString().slice(0, 10)
+    setToque({ f, v: h.valorEn(f) })
+  }
+  const crecio = h.hoy - h.primero.v
+  const hitos = [...h.hitos].reverse()
+  const meses = [...h.meses].reverse()
+  return (
+    <div className="tarjeta" data-ahorro-historia>
+      <TituloTarjeta>Cómo ha crecido</TituloTarjeta>
+      <div className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-fondo p-1" data-historia-rango>
+        {([[6, '6 meses'], [12, '1 año'], [0, 'Todo']] as const).map(([n, t]) => (
+          <button key={n} className={`rounded-lg py-1.5 text-[13px] font-semibold ${rango === n ? 'bg-white text-tinta shadow-sm' : 'text-tinta2'}`} onClick={() => { rangoGuardado = n; setRango(n); setToque(null) }}>{t}</button>
+        ))}
+      </div>
+      <div className="mb-1 min-h-[22px] text-[14px] text-tinta2" data-historia-toque>
+        {toque ? <>El <b className="text-tinta">{fechaBonita(toque.f)}</b> teníais <b className="num text-sube">{eur(toque.v)}</b></> : 'Toca la gráfica para ver lo que había ese día.'}
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full touch-none" role="img" aria-label="Lo ahorrado a lo largo del tiempo" onPointerDown={tocar} onPointerMove={(e) => e.buttons && tocar(e)} data-historia-grafica>
+        <defs><linearGradient id="g-aho" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#0f9f77" stopOpacity=".35" /><stop offset="1" stopColor="#0f9f77" stopOpacity="0" /></linearGradient></defs>
+        {[0, 1, 2, 3].map((i) => {
+          const v = paso * i, yy = y(v)
+          return <g key={i}><line x1={L} x2={W - R} y1={yy} y2={yy} stroke="#e2eaec" /><text x={L - 6} y={yy + 3.5} textAnchor="end" fontSize="9.5" fill="#8a9ca4">{v >= 1000 ? (v / 1000).toLocaleString('es-ES') + 'k' : v}</text></g>
+        })}
+        <path d={area} fill="url(#g-aho)" />
+        <path d={linea} fill="none" stroke="#0f9f77" strokeWidth="2.5" strokeLinejoin="round" />
+        {mesesEje.filter((_, i) => i % cada === 0).map((k) => (
+          <text key={k} x={x(`${k}-01`)} y={H - 7} textAnchor="middle" fontSize="10" fill="#8a9ca4">{mesCorto(k)}{k.slice(5) === '01' || k === mesesEje[0] ? ' ' + k.slice(2, 4) : ''}</text>
+        ))}
+        {toque && <g><line x1={x(toque.f)} x2={x(toque.f)} y1={T} y2={H - B} stroke="#0d2b36" strokeDasharray="3 3" /><circle cx={x(toque.f)} cy={y(toque.v)} r="5" fill="#fff" stroke="#0f9f77" strokeWidth="3" /></g>}
+      </svg>
+      <p className="mt-2 text-[14px] leading-snug text-tinta2" data-historia-inicio>
+        El <b className="text-tinta">{fechaBonita(h.primero.f)}</b> teníais <b className="num text-tinta">{eurR(h.primero.v)}</b>.
+        {crecio > 0.5 ? <> Desde entonces, <b className="num text-sube">+{eurR(crecio)}</b>{h.primero.v >= 1 && crecio / h.primero.v <= 3 ? <> ({Math.round((crecio / h.primero.v) * 100)}% más)</> : h.primero.v >= 1 ? <> (×{Math.floor(h.hoy / h.primero.v)})</> : null}.</> : crecio < -0.5 ? <> Desde entonces, <b className="num text-baja">−{eurR(-crecio)}</b>.</> : null}
+      </p>
+
+      {hitos.length > 0 && (
+        <div className="mt-3 border-t border-linea pt-3" data-historia-hitos>
+          <div className="mb-2 text-xs font-semibold text-apagado">Cuándo llegasteis a cada cifra</div>
+          <div className="flex flex-col gap-1.5">
+            {(todosHitos ? hitos : hitos.slice(0, 5)).map((x) => (
+              <div key={x.o} className="flex items-center justify-between gap-2 text-[14px]">
+                <span className="flex items-center gap-2"><span className="grid h-5 w-5 place-items-center rounded-full bg-sube text-white"><Check size={13} strokeWidth={3.5} /></span><b className="num">{eurR(x.o)}</b></span>
+                <span className="text-tinta2">{fechaBonita(x.f)}</span>
+              </div>
+            ))}
+          </div>
+          {hitos.length > 5 && <button className="enlace mt-2" onClick={() => setTodosHitos(!todosHitos)}>{todosHitos ? 'Ver menos' : `Ver las ${hitos.length}`}</button>}
+        </div>
+      )}
+
+      <div className="mt-3 border-t border-linea pt-1">
+        <Plegable id="a-fin-mes" titulo="Lo que había al final de cada mes" resumen={`${meses.length === 1 ? '1 mes' : `${meses.length} meses`}`}>
+          <div className="flex flex-col" data-historia-meses>
+            {meses.map((m) => (
+              <div key={m.m} className="flex items-center justify-between gap-2 border-linea py-2 text-[14px] [&+&]:border-t">
+                <span><span className="capitalize">{mesNombre(m.m)}</span> {m.m.slice(0, 4)}{m.m === mesDe(ui.hoy) && <span className="text-apagado"> (hoy)</span>}</span>
+                <span className="text-right"><b className="num">{eurR(m.v)}</b>{Math.abs(m.cambio) >= 0.5 && <span className={`num ml-2 text-[12.5px] font-semibold ${m.cambio > 0 ? 'text-sube' : 'text-baja'}`}>{m.cambio > 0 ? '+' : '−'}{eurR(Math.abs(m.cambio))}</span>}</span>
+              </div>
+            ))}
+          </div>
+        </Plegable>
+      </div>
+      <p className="nota mt-2">Cada vez que corregís lo ahorrado con el botón de abajo, la app guarda la cifra con su fecha, así la historia no se pierde.</p>
+    </div>
+  )
 }

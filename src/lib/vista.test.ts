@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Config, Deuda, Mov } from '../types'
 import { configInicial } from './config'
-import { medias, ritmoAhorro, cierreMes, cuandoToca, mediaCategoria, saldoDiario, deSiempre, finPorDeuda, comparaCategorias, desdeElPrincipio, loQueViene, mesesEntre, resumenAnual, ritmoDeudas, simularPlan } from './vista'
+import { ponerSaldo } from './calc'
+import { historiaAhorro, medias, ritmoAhorro, cierreMes, cuandoToca, mediaCategoria, saldoDiario, deSiempre, finPorDeuda, comparaCategorias, desdeElPrincipio, loQueViene, mesesEntre, resumenAnual, ritmoDeudas, simularPlan } from './vista'
 
 let n = 0
 const mov = (p: Partial<Mov>): Mov => ({ id: 'v' + ++n, fecha: '2030-03-10', tipo: 'gasto', importe: 10, categoria: 'Compra', concepto: '', quien: 'Uno', pago: 'conjunta', creado: '2030-03-10T10:00:00', mod: 1, ...p })
@@ -167,5 +168,50 @@ describe('medias de varios meses', () => {
   it('si solo hay el mes en curso, usa ese', () => {
     const m = medias([mov({ fecha: '2030-03-05', importe: 50 })], '2030-03-10', 3)
     expect([m.n, m.enCurso, m.gasto]).toEqual([1, true, 50])
+  })
+})
+
+describe('historia del ahorro', () => {
+  const cuentas: Config['cuentas'] = [{ id: 'aho', nombre: 'Ahorro', tipo: 'ahorro', color: '#000' }]
+  it('sigue lo ahorrado día a día con las cifras puestas a mano y lo apartado', () => {
+    const c = cfg({
+      cuentas,
+      historialAhorro: [{ c: 'aho', saldo: 150, fecha: '2030-01-03' }],
+      saldos: { aho: { saldo: 1000, fecha: '2030-03-01' } },
+      objetivosAhorro: [2000],
+    })
+    const movs = [
+      mov({ fecha: '2030-01-20', importe: 200, categoria: 'Ahorro' }),
+      mov({ fecha: '2030-03-05', importe: 300, categoria: 'Ahorro' }),
+    ]
+    const h = historiaAhorro(c, movs, '2030-03-10')
+    expect(h.primero).toEqual({ f: '2030-01-03', v: 150 })
+    expect(h.valorEn('2030-01-19')).toBe(150)
+    expect(h.valorEn('2030-01-20')).toBe(350)
+    expect(h.valorEn('2030-03-01')).toBe(1000)
+    expect(h.hoy).toBe(1300)
+    expect(h.meses.map((m) => [m.m, m.v, m.cambio])).toEqual([['2030-01', 350, 200], ['2030-02', 350, 0], ['2030-03', 1300, 950]])
+    // Cuándo se pasó por primera vez cada cifra redonda (150 ya estaba al empezar)
+    expect(h.hitos).toEqual([{ o: 250, f: '2030-01-20' }, { o: 500, f: '2030-03-01' }, { o: 750, f: '2030-03-01' }, { o: 1000, f: '2030-03-01' }])
+  })
+  it('antes de la primera cifra puesta, calcula hacia atrás', () => {
+    const c = cfg({ cuentas, saldos: { aho: { saldo: 500, fecha: '2030-03-01' } } })
+    const movs = [mov({ fecha: '2030-02-10', importe: 100, categoria: 'Ahorro', noSaldo: true }), mov({ fecha: '2030-02-20', importe: 100, categoria: 'Ahorro', noSaldo: true })]
+    const h = historiaAhorro(c, movs, '2030-03-10')
+    expect(h.primero).toEqual({ f: '2030-02-10', v: 400 })
+    expect(h.valorEn('2030-02-19')).toBe(400)
+    expect(h.valorEn('2030-02-20')).toBe(500)
+    expect(h.hoy).toBe(500)
+  })
+  it('al corregir lo ahorrado guarda la cifra anterior y la nueva', () => {
+    const c = cfg({ cuentas, saldos: { aho: { saldo: 150, fecha: '2030-01-03' } } })
+    const r = ponerSaldo(c, 'aho', 900, '2030-03-01')
+    expect(r.saldos?.aho.saldo).toBe(900)
+    expect(r.historialAhorro?.map((x) => [x.fecha, x.saldo])).toEqual([['2030-01-03', 150], ['2030-03-01', 900]])
+    // Otra vez el mismo día: se queda solo la última
+    const r2 = ponerSaldo({ ...c, ...r } as Config, 'aho', 950, '2030-03-01')
+    expect(r2.historialAhorro?.map((x) => [x.fecha, x.saldo])).toEqual([['2030-01-03', 150], ['2030-03-01', 950]])
+    // En una cuenta que no es de ahorro no se guarda historia
+    expect(ponerSaldo(c, 'conjunta', 10, '2030-03-01').historialAhorro).toBeUndefined()
   })
 })

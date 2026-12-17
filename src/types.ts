@@ -147,6 +147,8 @@ export interface Config {
   /** Lo aprendido al leer extractos del banco: «gasto|texto del comercio» → qué hacer con él */
   reglasBanco?: Record<string, string>
   saldos: Record<string, { saldo: number; fecha: string; momento?: string }>
+  /** Cada vez que se pone a mano lo que hay en una cuenta de ahorro (para ver cómo ha crecido con el tiempo) */
+  historialAhorro?: { c: string; saldo: number; fecha: string; momento?: string }[]
   /** Solo en memoria (no se guarda): los traspasos, para que los saldos los tengan en cuenta */
   traspasos?: Mov[]
   mod: number

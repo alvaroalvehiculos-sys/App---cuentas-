@@ -15,7 +15,7 @@ const conRol = (cfg: Config, rol: Categoria['rol']) => new Set(cfg.categorias.fi
  * No, si es anterior a ese día o si se apuntó ese mismo día antes de escribir el saldo
  * (entonces la cifra del banco ya lo llevaba dentro y se restaría dos veces).
  */
-const cuentaDesde = (m: Mov, fecha?: string, momento?: string) =>
+export const cuentaDesde = (m: Mov, fecha?: string, momento?: string) =>
   !m.noSaldo && (!fecha || m.fecha > fecha || (m.fecha === fecha && (!momento || m.creado > momento)))
 export const haySaldo = (cfg: Config) => cfg.saldoInicial != null && isFinite(cfg.saldoInicial) && !!cfg.fechaInicial
 /** ¿Cuenta para el saldo de la conjunta? Sin saldo de partida cuenta todo lo apuntado, partiendo de cero */
@@ -59,6 +59,23 @@ export function saldoCuenta(cfg: Config, movs: Mov[], id: string): number | null
   }
   // Sin saldo puesto y sin nada apuntado en ella, no hay nada que enseñar
   return toca ? r2(t) : null
+}
+
+/**
+ * Lo que hay que guardar al poner a mano el saldo de una cuenta. En las de ahorro, además, la cifra
+ * queda en el historial (una por día y cuenta) para poder ver después cómo ha ido creciendo.
+ */
+export function ponerSaldo(k: Config, id: string, saldo: number, hoy: string): Partial<Config> {
+  const nuevo = { saldo, fecha: hoy, momento: new Date().toISOString() }
+  const cambio: Partial<Config> = { saldos: { ...k.saldos, [id]: nuevo } }
+  if (k.cuentas.find((c) => c.id === id)?.tipo === 'ahorro') {
+    const antes = (k.historialAhorro ?? []).filter((x) => !(x.c === id && x.fecha === hoy))
+    // La cifra que había puesta antes también vale como punto de la historia
+    const previo = k.saldos[id]
+    if (previo && previo.fecha !== hoy && !antes.some((x) => x.c === id && x.fecha === previo.fecha)) antes.push({ c: id, ...previo })
+    cambio.historialAhorro = [...antes, { c: id, ...nuevo }].sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(-500)
+  }
+  return cambio
 }
 
 export const OBJETIVOS_AHORRO = [1000, 5000, 10000]
