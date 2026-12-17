@@ -65,7 +65,7 @@ input, select, textarea {
 }
 .animar-subir { animation: subir 0.2s ease-out; }
 /* Tarjetas en modo ordenar: tiemblan un poco, como los iconos del iPhone */
-@keyframes temblar { 0%, 100% { transform: rotate(-0.6deg); } 50% { transform: rotate(0.6deg); } }
+@keyframes temblar { 0%, 100% { transform: rotate(-0.4deg); } 50% { transform: rotate(0.4deg); } }
 .animar-temblar { animation: temblar 0.28s ease-in-out infinite; }
 .animar-temblar:nth-child(2n) { animation-delay: -0.14s; }
 @media (prefers-reduced-motion: reduce) { .animar-temblar { animation: none; } }

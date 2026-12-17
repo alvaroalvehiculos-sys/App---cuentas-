@@ -70,9 +70,9 @@ export function ordenar(ids: string[], guardado: string[]): string[] {
 const PROPIO = '[data-mantener], .touch-none, input, textarea, select, .overflow-x-auto'
 
 /**
- * Las tarjetas de una página, que se pueden ordenar y quitar como la pantalla de inicio del iPhone:
- * se mantiene pulsada una, se arrastra a su sitio y se toca «Hecho». Con «Widgets» se añaden más,
- * eligiendo en qué página va cada uno.
+ * Las tarjetas de una página, que se mueven como los iconos del iPhone: se mantiene pulsada una,
+ * se levanta, y se arrastra por la misma página; las demás se apartan para hacerle sitio.
+ * Con «Widgets» se añaden más, eligiendo en qué página va cada uno.
  */
 export function Tablero(props: { pagina: PaginaId; d: Datos; ui: Ui; piezas: Pieza[]; k?: string }) {
   const { pagina } = props
@@ -85,34 +85,29 @@ export function Tablero(props: { pagina: PaginaId; d: Datos; ui: Ui; piezas: Pie
   const [arrastra, setArrastra] = useState<string | null>(null)
   const [galeria, setGaleria] = useState(false)
   const lista = useRef<HTMLDivElement>(null)
+  const nodos = useRef(new Map<string, HTMLDivElement>())
   const pulsar = useRef<{ t: number; x: number; y: number } | null>(null)
-  const dedo = useRef<number | null>(null)
+  /** Dónde está el dedo, a qué altura de la tarjeta se cogió y dónde estaban las tarjetas antes de moverse */
+  const dedoY = useRef(0)
+  const agarre = useRef(0)
+  const entrando = useRef(false)
+  const antes = useRef<Map<string, number> | null>(null)
 
-  // Si se pone un widget en esta página desde otra, se ve al momento
   useEffect(() => {
     const oir = (e: Event) => { if ((e as CustomEvent).detail === pagina) setG(leerPagina(pagina)) }
     window.addEventListener('tablero', oir)
     return () => window.removeEventListener('tablero', oir)
   }, [pagina])
 
-  // Al pasar a ordenar, la fila cogida se pone justo debajo del dedo
-  useLayoutEffect(() => {
-    if (!editando || dedo.current == null || !arrastra) return
-    const fila = lista.current?.querySelector<HTMLElement>(`[data-fila-tablero="${arrastra}"]`)
-    if (fila) { const r = fila.getBoundingClientRect(); window.scrollBy(0, r.top + r.height / 2 - dedo.current) }
-    dedo.current = null
-  }, [editando, arrastra])
-
   const orden = ordenar(ids, g.orden)
   const visible = (p: Pieza) => (p.widget ? g.puestos.includes(p.id) : !g.quitados.includes(p.id))
   const por = new Map(todas.map((p) => [p.id, p]))
   const enUso = orden.map((id) => por.get(id)!).filter(visible)
+  const mostradas = enUso.filter((p) => editando || p.el)
 
   const guardar = (n: Guardado) => { setG(n); guardarPagina(pagina, n) }
   const quitar = (p: Pieza) => guardar(p.widget ? { ...g, puestos: g.puestos.filter((x) => x !== p.id) } : { ...g, quitados: [...g.quitados, p.id] })
   const poner = (p: Pieza) => guardar({ ...g, quitados: g.quitados.filter((x) => x !== p.id), orden: [p.id, ...orden.filter((x) => x !== p.id)] })
-
-  /** Pone o quita un widget en cualquier página. Lo que se pone sale arriba del todo */
   const cambiarWidget = (id: string, en: PaginaId) => {
     const actual = en === pagina ? g : leerPagina(en)
     const esta = actual.puestos.includes(id)
@@ -121,84 +116,157 @@ export function Tablero(props: { pagina: PaginaId; d: Datos; ui: Ui; piezas: Pie
     else guardarPagina(en, n)
   }
 
-  // Mantener pulsado: a los 0,45 s se pasa a ordenar con esa tarjeta ya cogida
-  const alTocar = (id: string) => (e: React.TouchEvent) => {
-    if ((e.target as HTMLElement).closest(PROPIO)) return
-    const t = e.touches[0]
-    pulsar.current = { t: window.setTimeout(() => { dedo.current = t.clientY; setEditando(true); setArrastra(id); pulsar.current = null; navigator.vibrate?.(15) }, 450), x: t.clientX, y: t.clientY }
-  }
-  const cancelar = () => { if (pulsar.current) { clearTimeout(pulsar.current.t); pulsar.current = null } }
-  const alMover = (e: React.TouchEvent) => {
-    const p = pulsar.current, t = e.touches[0]
-    if (p && Math.hypot(t.clientX - p.x, t.clientY - p.y) > 10) cancelar()
+  /** Altura en pantalla de una tarjeta sin contar lo que se esté moviendo */
+  const arriba = (el: HTMLElement) => (lista.current?.getBoundingClientRect().top ?? 0) + el.offsetTop
+  /** Coloca la tarjeta cogida justo debajo del dedo */
+  const colocar = () => {
+    const el = arrastra ? nodos.current.get(arrastra) : null
+    if (!el) return
+    el.style.transition = 'none'
+    el.style.transform = `translateY(${dedoY.current - agarre.current - arriba(el)}px) scale(1.03)`
   }
 
-  // Arrastrando: la tarjeta cogida se coloca según la altura del dedo
+  // Después de cada cambio: las tarjetas que se han apartado se deslizan a su sitio y la cogida sigue al dedo
+  useLayoutEffect(() => {
+    if (entrando.current && arrastra) {
+      // Recién cogida: la página se desplaza para que la tarjeta quede bajo el dedo
+      entrando.current = false
+      const el = nodos.current.get(arrastra)
+      if (el) {
+        agarre.current = Math.min(agarre.current, el.offsetHeight - 24)
+        window.scrollBy(0, arriba(el) - (dedoY.current - agarre.current))
+      }
+    }
+    const previas = antes.current
+    antes.current = null
+    if (previas) {
+      for (const [id, el] of nodos.current) {
+        if (id === arrastra || !el.isConnected) continue
+        const d = (previas.get(id) ?? arriba(el)) - arriba(el)
+        if (!d) continue
+        el.style.transition = 'none'
+        el.style.transform = `translateY(${d}px)`
+        void el.offsetHeight
+        el.style.transition = 'transform .2s ease'
+        el.style.transform = ''
+      }
+    }
+    colocar()
+  })
+
+  const mover = (y: number) => {
+    if (!arrastra) return
+    dedoY.current = y
+    colocar()
+    const el = nodos.current.get(arrastra)
+    if (!el) return
+    const centro = y - agarre.current + el.offsetHeight / 2
+    const otras = mostradas.filter((p) => p.id !== arrastra)
+    const n = otras.filter((p) => { const o = nodos.current.get(p.id); return o && arriba(o) + o.offsetHeight / 2 < centro }).length
+    const destino = otras[n]?.id
+    const sin = orden.filter((id) => id !== arrastra)
+    const i = destino ? sin.indexOf(destino) : sin.length
+    const nuevo = [...sin.slice(0, i), arrastra, ...sin.slice(i)]
+    if (nuevo.join() === orden.join()) return
+    antes.current = new Map([...nodos.current].filter(([, o]) => o.isConnected).map(([id, o]) => [id, arriba(o)]))
+    guardar({ ...g, orden: nuevo })
+  }
+  const moverRef = useRef(mover)
+  moverRef.current = mover
+
+  // Arrastrando: el dedo manda; cerca del borde de arriba o de abajo la página se va desplazando sola
   useEffect(() => {
     if (!arrastra) return
-    const mover = (e: TouchEvent | PointerEvent) => {
-      const y = 'touches' in e ? e.touches[0]?.clientY : e.clientY
-      if (y == null || !lista.current) return
-      e.preventDefault()
-      const filas = [...lista.current.querySelectorAll<HTMLElement>('[data-fila-tablero]')].filter((f) => f.dataset.filaTablero !== arrastra)
-      const antes = filas.filter((f) => { const r = f.getBoundingClientRect(); return r.top + r.height / 2 < y }).length
-      const visibles = enUso.map((p) => p.id).filter((id) => id !== arrastra)
-      const destino = visibles[antes]
-      const sin = orden.filter((id) => id !== arrastra)
-      const i = destino ? sin.indexOf(destino) : sin.length
-      const nuevo = [...sin.slice(0, i), arrastra, ...sin.slice(i)]
-      if (nuevo.join() !== orden.join()) guardar({ ...g, orden: nuevo })
-      if (y < 90) window.scrollBy(0, -8)
-      else if (y > window.innerHeight - 140) window.scrollBy(0, 8)
+    let vivo = true
+    const alMover = (e: TouchEvent) => { const y = e.touches[0]?.clientY; if (y == null) return; e.preventDefault(); moverRef.current(y) }
+    const alSoltar = () => {
+      const el = nodos.current.get(arrastra)
+      if (el) { el.style.transition = 'transform .2s ease'; el.style.transform = '' }
+      setArrastra(null)
     }
-    const soltar = () => setArrastra(null)
-    document.addEventListener('touchmove', mover, { passive: false })
-    document.addEventListener('pointermove', mover)
-    document.addEventListener('touchend', soltar)
-    document.addEventListener('touchcancel', soltar)
-    document.addEventListener('pointerup', soltar)
+    const bucle = () => {
+      if (!vivo) return
+      const y = dedoY.current
+      const v = y < 110 ? -Math.ceil((110 - y) / 8) : y > window.innerHeight - 160 ? Math.ceil((y - window.innerHeight + 160) / 8) : 0
+      if (v) { window.scrollBy(0, v); moverRef.current(y) }
+      requestAnimationFrame(bucle)
+    }
+    requestAnimationFrame(bucle)
+    document.addEventListener('touchmove', alMover, { passive: false })
+    document.addEventListener('touchend', alSoltar)
+    document.addEventListener('touchcancel', alSoltar)
     return () => {
-      document.removeEventListener('touchmove', mover)
-      document.removeEventListener('pointermove', mover)
-      document.removeEventListener('touchend', soltar)
-      document.removeEventListener('touchcancel', soltar)
-      document.removeEventListener('pointerup', soltar)
+      vivo = false
+      document.removeEventListener('touchmove', alMover)
+      document.removeEventListener('touchend', alSoltar)
+      document.removeEventListener('touchcancel', alSoltar)
     }
-  })
+  }, [arrastra])
+
+  // Mantener pulsado (0,45 s; ya ordenando, basta con un momento) para coger una tarjeta
+  const alTocar = (id: string) => (e: React.TouchEvent) => {
+    if (!editando && (e.target as HTMLElement).closest(PROPIO)) return
+    if ((e.target as HTMLElement).closest('[data-quitar-pieza]')) return
+    const t = e.touches[0]
+    const el = nodos.current.get(id)
+    pulsar.current = {
+      t: window.setTimeout(() => {
+        pulsar.current = null
+        dedoY.current = t.clientY
+        agarre.current = el ? t.clientY - el.getBoundingClientRect().top : 40
+        if (!editando) entrando.current = true
+        setEditando(true)
+        setArrastra(id)
+        navigator.vibrate?.(15)
+      }, editando ? 180 : 450),
+      x: t.clientX,
+      y: t.clientY,
+    }
+  }
+  const cancelar = () => { if (pulsar.current) { clearTimeout(pulsar.current.t); pulsar.current = null } }
+  const alMoverDedo = (e: React.TouchEvent) => {
+    const p = pulsar.current, t = e.touches[0]
+    if (p && Math.hypot(t.clientX - p.x, t.clientY - p.y) > 8) cancelar()
+  }
+  const terminar = () => { setEditando(false); setArrastra(null) }
 
   return (
     <>
       <div className="grid grid-cols-2 gap-2" data-botones-tablero={pagina}>
         <button className="flex items-center justify-center gap-1.5 rounded-2xl bg-white py-2.5 text-[14px] font-semibold text-petroleo" onClick={() => setGaleria(true)} data-abrir-widgets><LayoutGrid size={17} /> Widgets</button>
-        <button className={`flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-[14px] font-semibold ${editando ? 'bg-sube text-white' : 'bg-white text-petroleo'}`} onClick={() => { setEditando(!editando); setArrastra(null) }} data-ordenar>{editando ? <><Check size={17} /> Hecho</> : <><GripVertical size={17} /> Ordenar</>}</button>
+        <button className={`flex items-center justify-center gap-1.5 rounded-2xl py-2.5 text-[14px] font-semibold ${editando ? 'bg-sube text-white' : 'bg-white text-petroleo'}`} onClick={() => (editando ? terminar() : setEditando(true))} data-ordenar>{editando ? <><Check size={17} /> Hecho</> : <><GripVertical size={17} /> Ordenar</>}</button>
       </div>
-      {editando ? (
-        <div ref={lista} className="flex select-none flex-col gap-2" style={{ WebkitTouchCallout: 'none' }} data-tablero-editando>
-          <p className="nota px-1">Arrastra cada tarjeta a su sitio. Con el botón rojo la quitas; vuelve a ponerla desde <b>Widgets</b>.</p>
-          {enUso.map((p) => (
+      {editando && <p className="nota -mb-1 px-1" data-aviso-ordenar>Mantén pulsada una tarjeta y muévela a donde quieras. Con el botón rojo la quitas.</p>}
+      <div ref={lista} className="relative flex select-none flex-col gap-3.5" style={{ WebkitTouchCallout: 'none' }} data-tablero-editando={editando ? '' : undefined}>
+        {mostradas.map((p) => {
+          const cogida = arrastra === p.id
+          return (
             <div
               key={p.id}
-              data-fila-tablero={p.id}
-              className={`flex items-center gap-2.5 rounded-[18px] bg-white px-3 py-3.5 transition-transform ${arrastra === p.id ? 'z-10 scale-[1.03] shadow-[0_10px_28px_#0d2b3633] ring-2 ring-sube' : 'animar-temblar'}`}
+              ref={(el) => { if (el) nodos.current.set(p.id, el); else nodos.current.delete(p.id) }}
+              data-pieza={p.id}
+              className={`relative ${cogida ? 'z-30' : ''}`}
               onTouchStart={alTocar(p.id)}
-              onTouchMove={alMover}
+              onTouchMove={alMoverDedo}
               onTouchEnd={cancelar}
               onTouchCancel={cancelar}
-              onPointerDown={(e) => { if (e.pointerType === 'mouse') setArrastra(p.id) }}
+              onContextMenu={editando ? (e) => e.preventDefault() : undefined}
             >
-              <button className="grid h-7 w-7 flex-none place-items-center rounded-full bg-baja text-white" aria-label={`Quitar ${p.titulo}`} onTouchStart={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} onClick={() => quitar(p)} data-quitar-pieza={p.id}><Minus size={16} strokeWidth={3} /></button>
-              <span className="min-w-0 flex-1"><b className="block truncate text-[15px]">{p.titulo}</b>{!p.el && <span className="block text-xs text-apagado">Ahora no tiene nada que enseñar</span>}{p.widget && <span className="block text-xs text-sube">Widget</span>}</span>
-              <span className="-my-3.5 -mr-3 grid w-14 flex-none place-items-center self-stretch text-apagado" style={{ touchAction: 'none' }} onTouchStart={(e) => { e.stopPropagation(); setArrastra(p.id) }} data-asa={p.id}><GripVertical size={22} /></span>
+              {/* La misma estructura con y sin ordenar: si cambiara, el dedo perdería la tarjeta al cogerla */}
+              <div className={`relative ${editando ? (cogida ? 'rounded-[22px] shadow-[0_18px_40px_#0d2b3659]' : 'animar-temblar') : ''}`}>
+                <div className={editando ? 'pointer-events-none relative max-h-[230px] overflow-hidden rounded-[22px]' : 'relative'}>
+                  <div className="flex flex-col gap-3.5">{p.el ?? <div className="tarjeta text-[14px] text-apagado"><b className="text-tinta">{p.titulo}</b> · ahora no tiene nada que enseñar</div>}</div>
+                  {editando && <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-fondo to-transparent" />}
+                </div>
+                {editando && <button className="absolute -left-1.5 -top-1.5 z-10 grid h-8 w-8 place-items-center rounded-full bg-baja text-white shadow-md" aria-label={`Quitar ${p.titulo}`} onClick={() => quitar(p)} data-quitar-pieza={p.id}><Minus size={18} strokeWidth={3} /></button>}
+              </div>
             </div>
-          ))}
-          {!enUso.length && <p className="nota px-1">No hay ninguna tarjeta. Añade alguna desde Widgets.</p>}
-        </div>
-      ) : (
-        enUso.filter((p) => p.el).map((p) => (
-          <div key={p.id} data-pieza={p.id} className="flex select-none flex-col gap-3.5" style={{ WebkitTouchCallout: 'none' }} onTouchStart={alTocar(p.id)} onTouchMove={alMover} onTouchEnd={cancelar} onTouchCancel={cancelar}>
-            {p.el}
-          </div>
-        ))
+          )
+        })}
+        {editando && !mostradas.length && <p className="nota px-1">No hay ninguna tarjeta. Añade alguna desde Widgets.</p>}
+      </div>
+      {editando && (
+        <button className="fixed bottom-[calc(env(safe-area-inset-bottom)+86px)] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-sube px-6 py-3 text-[15px] font-bold text-white shadow-[0_8px_20px_#0f9f7766]" onClick={terminar} data-hecho-flotante><Check size={18} strokeWidth={3} /> Hecho</button>
       )}
       {galeria && <Galeria pagina={pagina} widgets={widgets} propias={props.piezas.filter((p) => !visible(p))} poner={poner} cambiarWidget={cambiarWidget} onCerrar={() => setGaleria(false)} />}
     </>
