@@ -13,7 +13,7 @@ import { haySaldo, ponerSaldo, planDeudas, delMes, estadoDeudas, estadoFijos, es
 import { aTexto, eur, eurR, fechaCorta, mesNombre, moverMes, parseImporte } from '../lib/fmt'
 import { cierreMes, cuandoToca, loQueViene } from '../lib/vista'
 import { ES_DEMO } from '../lib/demo'
-import { catDe } from '../lib/config'
+import { catDe, COLORES_CUENTA } from '../lib/config'
 import type { Cuenta, Mov } from '../types'
 import { Tablero, type Pieza } from '../components/Tablero'
 
@@ -418,6 +418,7 @@ function HojaCuenta({ d, ui, cuenta, mes, onEditar }: Props & { cuenta: Cuenta |
   return (
     <Hoja titulo={cuenta?.nombre ?? 'Cuenta conjunta'} onCerrar={ui.cerrar} alta accion={<button className="grid h-[38px] w-[38px] place-items-center rounded-xl bg-white" onClick={onEditar} aria-label="Cambiar la cifra" data-editar><Pencil size={18} /></button>}>
       <div className="flex flex-col gap-3" data-hoja-cuenta>
+        {cuenta && <ColorCuenta cuenta={cuenta} />}
         <div className="rounded-[18px] bg-white px-4 py-3.5">
           <div className="text-xs font-semibold text-apagado">{cred ? `Gastado con la tarjeta en ${mesNombre(mes)}` : aho ? 'Ahorrado' : 'Saldo ahora'}</div>
           <div className={`num mt-0.5 text-[30px] font-extrabold tracking-tight ${cifra < 0 ? 'text-baja' : ''}`} data-cifra>{eur(cifra)}</div>
@@ -464,5 +465,34 @@ function HojaCuenta({ d, ui, cuenta, mes, onEditar }: Props & { cuenta: Cuenta |
         {!aho && <button className="btn-claro" onClick={() => { ui.cerrar(); ui.buscar(cuenta ? cuenta.nombre : ''); ui.setMesVista(mes); ui.ir('movimientos') }}>Verlo en Movimientos (otros meses)</button>}
       </div>
     </Hoja>
+  )
+}
+
+const MAS_COLORES = ['#a5d6a7', '#80cbc4', '#90caf9', '#9fa8da', '#ce93d8', '#f48fb1', '#ef9a9a', '#ffcc80', '#bcaaa4', '#e6ee9c', '#fff59d', '#b39ddb']
+/** Círculo con el color de la cuenta; al tocarlo se elige otro. */
+function ColorCuenta({ cuenta }: { cuenta: Cuenta }) {
+  const [color, setColor] = useState(cuenta.color)
+  const [abierto, setAbierto] = useState(false)
+  const opciones = [...new Set([...COLORES_CUENTA, ...MAS_COLORES])]
+  const elegir = async (c: string) => {
+    setColor(c); setAbierto(false)
+    await cambiarConfig((k) => ({ cuentas: k.cuentas.map((x) => (x.id === cuenta.id ? { ...x, color: c } : x)) }))
+  }
+  return (
+    <div className="rounded-[18px] bg-white px-4 py-3" data-color-cuenta>
+      <button className="flex w-full items-center gap-3 text-left" onClick={() => setAbierto(!abierto)} aria-expanded={abierto}>
+        <span className="h-9 w-9 flex-none rounded-full border border-linea shadow-inner" style={{ background: color }} data-color-actual />
+        <span className="flex-1 text-[15px] font-semibold">Color de la cuenta</span>
+        <span className="text-[13px] font-semibold text-[#007c60]">{abierto ? 'Cerrar' : 'Cambiar'}</span>
+      </button>
+      {abierto && (
+        <div className="mt-3 grid grid-cols-6 gap-2.5" role="radiogroup" aria-label="Colores">
+          {opciones.map((c) => (
+            <button key={c} role="radio" aria-checked={c === color} aria-label={'Color ' + c} onClick={() => elegir(c)} data-opcion-color={c}
+              className="aspect-square w-full rounded-full border border-linea" style={{ background: c, boxShadow: c === color ? '0 0 0 3px white, 0 0 0 5px #007c60' : undefined }} />
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
